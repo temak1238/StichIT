@@ -13,11 +13,14 @@ public partial class App : Application
     public static bool IsDark { get; private set; }
     internal static void ReportTheme(bool dark) { IsDark = dark; DarkChanged?.Invoke(dark); }
 
+    /// <summary>null = wie das Gerät (Tablet oder Windows), auch wenn es später umschaltet.</summary>
+    internal static ThemeVariant ThemeOf(bool? dark) => dark switch { true => ThemeVariant.Dark, false => ThemeVariant.Light, _ => ThemeVariant.Default };
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
-        RequestedThemeVariant = StateStore.ForApp().DarkTheme switch { true => ThemeVariant.Dark, false => ThemeVariant.Light, _ => ThemeVariant.Default };
+        RequestedThemeVariant = ThemeOf(StateStore.ForApp().DarkTheme);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var view = new MainView(StateStore.ForApp());

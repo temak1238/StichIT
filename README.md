@@ -3,7 +3,7 @@
 Macht aus Bildern Stickmuster für Kreuzstich mit DMC-Garnen, für Windows und Android-Tablets. **Früher Prototyp.**
 
 ## Was schon geht
-Drei Schritte: **Foto** (zuschneiden, Größe, Farben), **Muster** (bearbeiten) und **Sticken** (abhaken). Helles und dunkles Design, quer und hochkant.
+Drei Schritte: **Foto** (zuschneiden, Größe, Farben), **Muster** (bearbeiten) und **Sticken** (abhaken). Helles und dunkles Design (auf Wunsch wie das Gerät), Größe der Bedienung einstellbar, quer und hochkant.
 
 - Foto öffnen und in ein Muster umwandeln: Größe (bis 999 Stiche) und Zahl der Farben (bis 60) per Regler oder Zahl, einzelne verstreute Stiche werden geglättet
 - Foto vorher zuschneiden, Helligkeit und Kontrast einstellen, mit Sofortvorschau

@@ -184,6 +184,21 @@
         </ItemsPanelTemplate>
       </Setter>
     </Style>
+    <!-- Gleich breite Umschalter im Menü -->
+    <Style Selector="ListBox.even">
+      <Setter Property="Background" Value="{DynamicResource Seg}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <UniformGrid Rows="1" />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <!-- Aufklappende Listen so groß wie der Rest der Bedienung -->
+    <Style Selector="ComboBox /template/ Popup#PART_Popup">
+      <Setter Property="InheritsTransform" Value="True" />
+    </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -195,6 +210,12 @@
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="ListBox.even ListBoxItem">
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Sel}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -202,6 +223,16 @@
     <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Sel}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ListBox.even ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Acc}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAcc}" />
+    </Style>
+    <!-- Das Menü begrenzt sich selbst nach dem Bildschirm (MenuOpening) -->
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="MaxWidth" Value="1000" />
+      <Setter Property="MaxHeight" Value="4000" />
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
     </Style>
     <Style Selector="TextBlock.dim">
       <Setter Property="Foreground" Value="{DynamicResource Muted}" />

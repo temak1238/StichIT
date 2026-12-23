@@ -30,16 +30,27 @@ public sealed class StateStore(string folder)
     /// <summary>Gewähltes Design: true = dunkel, false = hell, null = wie das Gerät.</summary>
     public bool? DarkTheme
     {
-        get
-        {
-            try { return File.ReadAllText(Path.Combine(folder, "design.txt")).Trim() switch { "dunkel" => true, "hell" => false, _ => null }; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-        }
-        set
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "design.txt"), value switch { true => "dunkel", false => "hell", _ => "" });
-        }
+        get => ReadSetting("design.txt") switch { "dunkel" => true, "hell" => false, _ => null };
+        set => WriteSetting("design.txt", value switch { true => "dunkel", false => "hell", _ => "" });
+    }
+
+    /// <summary>Größe der Bedienung in Prozent.</summary>
+    public int Scale
+    {
+        get => int.TryParse(ReadSetting("groesse.txt"), out int v) ? v : 100;
+        set => WriteSetting("groesse.txt", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private string? ReadSetting(string file)
+    {
+        try { return File.ReadAllText(Path.Combine(folder, file)).Trim(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private void WriteSetting(string file, string value)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, file), value);
     }
 
     /// <param name="number">Laufende Nummer; ein älterer Stand überschreibt nie einen neueren.</param>

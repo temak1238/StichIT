@@ -3,6 +3,8 @@
              xmlns:local="using:StichIT.App"
              x:Class="StichIT.App.MainView"
              Background="{DynamicResource Ground}" Foreground="{DynamicResource Text}">
+  <!-- Größe der Bedienung, siehe Scale -->
+  <LayoutTransformControl x:Name="Scaler">
   <Grid RowDefinitions="64,*">
     <!-- Kopfleiste -->
     <Border Background="{DynamicResource Panel}">
@@ -12,7 +14,10 @@
             <local:StrokeIcon Kind="menu" />
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedLeft">
-                <StackPanel Width="270" Spacing="2">
+                <!-- Liegt außerhalb der Ansicht und wird deshalb eigens skaliert -->
+                <LayoutTransformControl x:Name="MenuScaler">
+                <ScrollViewer>
+                <StackPanel Width="336" Spacing="2">
               <Button x:Name="OpenImage" Classes="menu">
                 <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="photo" /><TextBlock Text="Bild öffnen" VerticalAlignment="Center" /></StackPanel>
               </Button>
@@ -30,13 +35,25 @@
                 <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="pdf" /><TextBlock Text="PDF und Garnliste" VerticalAlignment="Center" /></StackPanel>
               </Button>
                   <Separator />
+              <TextBlock Text="Ansicht" Classes="dim" Margin="14,4,0,2" />
+              <ListBox x:Name="ModeBox" Classes="seg even" SelectedIndex="2" AutomationProperties.Name="Ansicht">
+                <ListBoxItem Content="Farbe" /><ListBoxItem Content="Symbole" /><ListBoxItem Content="Beides" /><ListBoxItem x:Name="ModePhoto" Content="Foto" IsEnabled="False" />
+              </ListBox>
               <Button x:Name="ToggleSide" Classes="menu">
                 <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="side" /><TextBlock x:Name="ToggleSideText" Text="Seitenleiste ausblenden" VerticalAlignment="Center" /></StackPanel>
               </Button>
               <Button x:Name="ResetProgress" Classes="menu" IsEnabled="False">
                 <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="clear" /><TextBlock Text="Alle Haken entfernen" VerticalAlignment="Center" /></StackPanel>
               </Button>
+                  <Separator />
+              <TextBlock Text="Design" Classes="dim" Margin="14,4,0,2" />
+              <ListBox x:Name="DesignBox" Classes="seg even" SelectedIndex="0" AutomationProperties.Name="Design">
+                <ListBoxItem Content="Automatisch" /><ListBoxItem Content="Hell" /><ListBoxItem Content="Dunkel" />
+              </ListBox>
+              <local:NumberSlider x:Name="ScaleInput" Label="Größe der Bedienung in %" Minimum="60" Maximum="130" SliderMaximum="130" Value="100" Margin="14,10,8,0" />
                 </StackPanel>
+                </ScrollViewer>
+                </LayoutTransformControl>
               </Flyout>
             </Button.Flyout>
           </Button>
@@ -62,22 +79,8 @@
           <StackPanel x:Name="WorkButtons" Orientation="Horizontal" IsEnabled="False" Opacity="0">
             <Button x:Name="Undo" Classes="icon" ToolTip.Tip="Rückgängig" AutomationProperties.Name="Rückgängig" IsEnabled="False"><local:StrokeIcon Kind="undo" /></Button>
             <Button x:Name="Redo" Classes="icon" ToolTip.Tip="Wiederholen" AutomationProperties.Name="Wiederholen" IsEnabled="False"><local:StrokeIcon Kind="redo" /></Button>
-            <Button x:Name="ViewButton" Classes="icon" ToolTip.Tip="Ansicht" AutomationProperties.Name="Ansicht">
-              <local:StrokeIcon Kind="eye" />
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedRight">
-                  <ListBox x:Name="ModeBox" Width="190" SelectedIndex="2" Background="Transparent" AutomationProperties.Name="Ansicht">
-                    <ListBoxItem Content="Farbe" MinHeight="44" />
-                    <ListBoxItem Content="Symbole" MinHeight="44" />
-                    <ListBoxItem Content="Beides" MinHeight="44" />
-                    <ListBoxItem x:Name="ModePhoto" Content="Foto" IsEnabled="False" MinHeight="44" />
-                  </ListBox>
-                </Flyout>
-              </Button.Flyout>
-            </Button>
             <Button x:Name="FitButton" Classes="icon" ToolTip.Tip="Einpassen" AutomationProperties.Name="Einpassen"><local:StrokeIcon Kind="fit" /></Button>
           </StackPanel>
-          <Button x:Name="ThemeButton" Classes="icon" ToolTip.Tip="Hell oder dunkel" AutomationProperties.Name="Hell oder dunkel"><local:StrokeIcon x:Name="ThemeIcon" Kind="sun" /></Button>
         </StackPanel>
       </Grid>
     </Border>
@@ -307,4 +310,5 @@
       </Border>
     </Border>
   </Grid>
+  </LayoutTransformControl>
 </UserControl>

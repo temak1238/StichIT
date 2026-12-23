@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -70,6 +71,7 @@ public partial class MainView : UserControl
     /// <summary>Das Muster steht genau so in einer Datei.</summary>
     private bool _inFile;
     private bool _sideHidden;
+    private double _scale = 1;
     private readonly DispatcherTimer _statusDelay = new();
     private readonly StateStore? _store;
     private int _stateNumber;
@@ -115,7 +117,12 @@ public partial class MainView : UserControl
         foreach (var (button, step) in new[] { (StepPhoto, Step.Photo), (StepPattern, Step.Pattern), (StepStitch, Step.Stitch) })
             button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) GoTo(step); };
         NextStep.Click += (_, _) => StepPattern.IsChecked = true;
-        ThemeButton.Click += (_, _) => SwitchTheme();
+        DesignBox.SelectedIndex = _store?.DarkTheme switch { false => 1, true => 2, _ => 0 };
+        DesignBox.SelectionChanged += (_, _) => UseDesign(DesignBox.SelectedIndex switch { 1 => false, 2 => true, _ => null });
+        ScaleInput.ValueChanged += SetScale;
+        ScaleInput.Value = _store?.Scale ?? 100;
+        ((PopupFlyoutBase)MenuButton.Flyout!).Opening += (_, _) => MenuOpening();
+        MenuButton.Flyout!.Closed += (_, _) => MenuClosed();
         ActualThemeVariantChanged += (_, _) => ShowTheme();
         ShowTheme();
         // Nach der Wahl im Menü schließt es sich
@@ -140,7 +147,7 @@ public partial class MainView : UserControl
         Undo.Click += (_, _) => _editor?.Undo();
         Redo.Click += (_, _) => _editor?.Redo();
         ResetProgress.Click += (_, _) => { _editor?.ClearDone(); Say("Alle Haken entfernt. „Rückgängig“ holt sie zurück."); };
-        ModeBox.SelectionChanged += (_, _) => { View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex); ViewButton.Flyout?.Hide(); };
+        ModeBox.SelectionChanged += (_, _) => { View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex); MenuButton.Flyout?.Hide(); };
         FitButton.Click += (_, _) => View.Fit();
         ToggleSide.Click += (_, _) => { _sideHidden = !_sideHidden; Arrange(); };
         ShapeBox.SelectionChanged += (_, _) => { View.Shape = (StitchShape)Math.Max(0, ShapeBox.SelectedIndex); ShowHint(); };
@@ -197,7 +204,9 @@ public partial class MainView : UserControl
     /// <summary>Quer steht die Seitenleiste links, hochkant unter dem Muster.</summary>
     private void Arrange()
     {
-        bool portrait = Bounds.Width > 0 && Bounds.Width < Bounds.Height;
+        // Platz in Maßen der skalierten Bedienung
+        double width = Bounds.Width / _scale;
+        bool portrait = width > 0 && Bounds.Width < Bounds.Height;
         // Im Foto-Schritt stehen dort die Einstellungen, die braucht man immer
         bool side = _pattern != null && (Step == Step.Photo || !_sideHidden);
         Side.IsVisible = side;
@@ -209,10 +218,10 @@ public partial class MainView : UserControl
         Grid.SetRow(Side, portrait ? 1 : 0);
 
         // Schmal: Die Schritte rücken nach links, damit rechts alle Knöpfe Platz haben
-        Columns(Header, Bounds.Width is > 0 and < 860 ? "*,Auto,Auto" : "*,Auto,*");
+        Columns(Header, width is > 0 and < 860 ? "*,Auto,Auto" : "*,Auto,*");
 
         // Regler hochkant nebeneinander, mit Luft dazwischen
-        Options.ItemWidth = portrait ? Column(Bounds.Width - 40, 220) : 240;
+        Options.ItemWidth = portrait ? Column(width - 40, 220) : 240;
         foreach (var c in Options.Children) c.Margin = new Thickness(0, c.Margin.Top, portrait ? 24 : 4, c.Margin.Bottom);
 
         // Foto und Vorschau: breite Fotos hochkant übereinander, sonst nebeneinander
@@ -251,19 +260,43 @@ public partial class MainView : UserControl
         ShowTheme();
     }
 
-    private void SwitchTheme()
+    /// <summary>Design umstellen und merken; „Automatisch“ richtet sich nach Tablet oder Windows.</summary>
+    private void UseDesign(bool? dark)
     {
         if (Application.Current is not { } app) return;
-        bool dark = ActualThemeVariant != ThemeVariant.Dark;
-        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        app.RequestedThemeVariant = App.ThemeOf(dark);
         try { if (_store != null) _store.DarkTheme = dark; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // dann gilt die Wahl nur bis zum Beenden
+    }
+
+    private static ScaleTransform? Zoom(double scale) => scale == 1 ? null : new(scale, scale);
+
+    /// <summary>Vergrößert oder verkleinert die Bedienung, nicht das Muster. Das offene Menü folgt erst beim nächsten Öffnen:
+    /// Sein Regler würde sonst unter dem Finger wegrutschen.</summary>
+    private void SetScale(int percent)
+    {
+        _scale = percent / 100.0;
+        Scaler.LayoutTransform = Zoom(_scale);
+        View.UiScale = Preview.UiScale = _scale;
+        Dispatcher.UIThread.Post(Arrange, DispatcherPriority.Loaded);
+    }
+
+    private void MenuOpening()
+    {
+        MenuScaler.LayoutTransform = Zoom(_scale);
+        // Auf niedrigen Bildschirmen rollt das Menü
+        MenuScaler.MaxHeight = Math.Max(200, Bounds.Height - 64 * _scale - 40);
+    }
+
+    private void MenuClosed()
+    {
+        try { if (_store != null && _store.Scale != ScaleInput.Value) _store.Scale = ScaleInput.Value; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private void ShowTheme()
     {
         bool dark = ActualThemeVariant == ThemeVariant.Dark;
-        ThemeIcon.Kind = dark ? "sun" : "moon";
         if (TopLevel.GetTopLevel(this) is not { } top) return;
         App.ReportTheme(dark);
         // Auf Android liegt dieser Grund unter der Statusleiste

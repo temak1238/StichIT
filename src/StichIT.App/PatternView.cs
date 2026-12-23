@@ -61,6 +61,20 @@ public sealed class PatternView : Control
     /// <summary>Unten beim Einpassen freihalten, z. B. für die Werkzeugleiste.</summary>
     public double BottomSpace { get; set; }
 
+    private double _uiScale = 1;
+    /// <summary>Vergrößerung der umgebenden Bedienung. Das Muster gleicht sie aus und bleibt auf dem Bildschirm, wie es ist.</summary>
+    public double UiScale
+    {
+        get => _uiScale;
+        set
+        {
+            double f = _uiScale / value;
+            _uiScale = value;
+            _scale *= f; _ox *= f; _oy *= f;
+            if (_fitted) Fit(); else InvalidateVisual();
+        }
+    }
+
     public ViewMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Rebuild(); } } }
     /// <summary>Hervorgehobene Farbe oder -1.</summary>
     public int Highlight { get => _highlight; set { if (_highlight != value) { _highlight = value; Rebuild(); } } }
@@ -89,7 +103,7 @@ public sealed class PatternView : Control
     {
         _fitted = true;
         if (_pattern == null || Bounds.Width <= 0) return;
-        const double left = 34, top = 26, gap = 8;
+        double left = 34 / _uiScale, top = 26 / _uiScale, gap = 8 / _uiScale;
         double w = Math.Max(1, Bounds.Width - left - gap), h = Math.Max(1, Bounds.Height - top - gap - BottomSpace);
         _scale = Math.Min(w / _pattern.Width, h / _pattern.Height);
         _ox = left + (w - _pattern.Width * _scale) / 2;
@@ -100,8 +114,8 @@ public sealed class PatternView : Control
     public void Zoom(double factor, Point center)
     {
         if (_pattern == null) return;
-        double min = Math.Min(1, 0.5 * Math.Min(Bounds.Width / _pattern.Width, Bounds.Height / _pattern.Height));
-        double s = Math.Clamp(_scale * factor, min, MaxScale);
+        double min = Math.Min(1 / _uiScale, 0.5 * Math.Min(Bounds.Width / _pattern.Width, Bounds.Height / _pattern.Height));
+        double s = Math.Clamp(_scale * factor, min, MaxScale / _uiScale);
         _ox = center.X - (center.X - _ox) * s / _scale;
         _oy = center.Y - (center.Y - _oy) * s / _scale;
         _scale = s; _fitted = false;
@@ -113,7 +127,7 @@ public sealed class PatternView : Control
     /// <summary>Ein Stück des Musters bleibt immer im Bild.</summary>
     private void KeepVisible()
     {
-        const double rest = 80;
+        double rest = 80 / _uiScale;
         _ox = Math.Clamp(_ox, rest - _pattern!.Width * _scale, Math.Max(rest, Bounds.Width - rest));
         _oy = Math.Clamp(_oy, rest - _pattern.Height * _scale, Math.Max(rest, Bounds.Height - rest));
         InvalidateVisual();
@@ -217,7 +231,7 @@ public sealed class PatternView : Control
         if (!_pointers.TryGetValue(e.Pointer.Id, out var old)) return;
         if (!_moved)
         {
-            if (Distance(now, _pressedAt) < TapSlop) return;
+            if (Distance(now, _pressedAt) < TapSlop / _uiScale) return;
             _moved = true;
         }
         if (_pointers.Count == 1) Pan(now - old);
@@ -270,7 +284,7 @@ public sealed class PatternView : Control
     private void Erase(Point to)
     {
         // Mindestens 10 Punkte Fangbereich, damit es auch klein gezoomt gelingt
-        double radius = Math.Max(0.25, 10 / _scale);
+        double radius = Math.Max(0.25, 10 / _uiScale / _scale);
         int n = Math.Max(1, (int)Math.Ceiling(Distance(_erasedAt, to) / _scale / radius));
         for (int i = 1; i <= n; i++)
         {
@@ -329,10 +343,10 @@ public sealed class PatternView : Control
             _layerVersion = _editor.LayerVersion;
             _layer = new StitchLayer(_editor.Pattern, _mode, _highlight);
         }
-        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _layer, _line, ActualThemeVariant == ThemeVariant.Light ? SceneLook.Light : SceneLook.Dark, (float)_scale, (float)_ox, (float)_oy));
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _layer, _line, ActualThemeVariant == ThemeVariant.Light ? SceneLook.Light : SceneLook.Dark, (float)_scale, (float)_ox, (float)_oy, (float)_uiScale));
     }
 
-    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, StitchLayer? layer, BackStitch? preview, SceneLook look, float scale, float ox, float oy) : ICustomDrawOperation
+    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, StitchLayer? layer, BackStitch? preview, SceneLook look, float scale, float ox, float oy, float ui) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public bool HitTest(Point p) => bounds.Contains(p);
@@ -343,7 +357,11 @@ public sealed class PatternView : Control
         {
             if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
             using var lease = feature.Lease();
-            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done, layer, preview, look);
+            var canvas = lease.SkCanvas;
+            int saved = canvas.Save();
+            canvas.Scale(1 / ui);
+            scene.Draw(canvas, (float)bounds.Width * ui, (float)bounds.Height * ui, scale * ui, ox * ui, oy * ui, done, layer, preview, look);
+            canvas.RestoreToCount(saved);
         }
     }
 }

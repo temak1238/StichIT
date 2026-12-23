@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
@@ -474,7 +475,7 @@ public class ViewTests(ITestOutputHelper log)
                 var a = c.TranslatePoint(default, main)!.Value; var b = c.TranslatePoint(new Point(c.Bounds.Width, c.Bounds.Height), main)!.Value;
                 return new Rect(a, b);
             }
-            foreach (var name in new[] { "Toolbar", "ShapeBox", "ThemeButton", "ColorList", "Undo", "StepPhoto" })
+            foreach (var name in new[] { "Toolbar", "ShapeBox", "FitButton", "ColorList", "Undo", "StepPhoto" })
             {
                 var a = Seen(Get<Control>(name));
                 Assert.True(a.X >= 0 && a.Right <= w + 0.5 && a.Bottom <= h + 0.5, $"{w} × {h} {name}: {a}");
@@ -708,7 +709,7 @@ public class ViewTests(ITestOutputHelper log)
             var win = new Window { Width = 1280, Height = 800, Content = main };
             win.Show();
             Shot(win, "23-start-dunkel");
-            main.FindControl<Button>("ThemeButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.FindControl<ListBox>("DesignBox")!.SelectedIndex = 1;
             Assert.False(new StateStore(dir).DarkTheme);
             Shot(win, "24-start-hell");
             await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
@@ -726,7 +727,7 @@ public class ViewTests(ITestOutputHelper log)
                 Assert.True(bmp.GetPixel(140, 780).ToLuma() > 0.9f);   // Seitenleiste
                 Assert.True(bmp.GetPixel(290, 700).ToLuma() > 0.8f);   // Grund neben dem Muster
             }
-            main.FindControl<Button>("ThemeButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.FindControl<ListBox>("DesignBox")!.SelectedIndex = 2;
             Assert.True(new StateStore(dir).DarkTheme);
             Shot(win, "28-sticken-dunkel");
             Go(main, Step.Pattern);
@@ -734,13 +735,17 @@ public class ViewTests(ITestOutputHelper log)
             Shot(win, "29-muster-dunkel");
             Go(main, Step.Photo);
             Shot(win, "30-foto-dunkel");
+            // Zurück auf „Automatisch“: wieder wie das Gerät, auch nach einem Neustart
+            main.FindControl<ListBox>("DesignBox")!.SelectedIndex = 0;
+            Assert.Equal(Avalonia.Styling.ThemeVariant.Default, app.RequestedThemeVariant);
+            Assert.Null(new StateStore(dir).DarkTheme);
             win.Close();
         }
         finally { app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark; Directory.Delete(dir, true); }
     });
 
     [Fact]
-    public Task Menü_und_Ansicht_öffnen_sich_und_schließen_nach_der_Wahl() => Run(async () =>
+    public Task Menü_öffnet_sich_und_schließt_nach_der_Wahl() => Run(async () =>
     {
         var main = new MainView();
         var win = new Window { Width = 1280, Height = 800, Content = main };
@@ -748,17 +753,17 @@ public class ViewTests(ITestOutputHelper log)
         await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
         Go(main, Step.Pattern);
         T Get<T>(string name) where T : Control => main.FindControl<T>(name)!;
-        foreach (var (button, item, shot) in new[] { ("MenuButton", "SaveAs", "31-menü"), ("ViewButton", "ModeBox", "32-ansicht") })
+        foreach (var (item, shot) in new[] { ("SaveAs", "31-menü"), ("ModeBox", "32-menü-ohne-liste") })
         {
-            var flyout = Get<Button>(button).Flyout!;
-            flyout.ShowAt(Get<Button>(button));
+            var flyout = Get<Button>("MenuButton").Flyout!;
+            flyout.ShowAt(Get<Button>("MenuButton"));
             await Task.Delay(50);
             Assert.True(flyout.IsOpen);
             Assert.True(Get<Control>(item).IsEffectivelyEnabled);
             var popup = TopLevel.GetTopLevel(Get<Control>(item))!;
             var frame = popup.CaptureRenderedFrame();
             if (frame != null && Environment.GetEnvironmentVariable("STICHIT_BILDER") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, shot + ".png"), new PngBitmapEncoderOptions());
-            if (button == "ViewButton") Get<ListBox>("ModeBox").SelectedIndex = 0;
+            if (item == "ModeBox") Get<ListBox>("ModeBox").SelectedIndex = 0;
             else Get<Button>("ToggleSide").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(50);
             Assert.False(flyout.IsOpen);
@@ -766,6 +771,95 @@ public class ViewTests(ITestOutputHelper log)
         Assert.Equal(ViewMode.Color, Get<PatternView>("View").Mode);
         Assert.False(Get<Border>("Side").IsVisible);
         win.Close();
+    });
+
+    [Fact]
+    public Task Größe_der_Bedienung_einstellen_und_merken() => Run(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;
+        try
+        {
+            var main = new MainView(new StateStore(dir));
+            var win = new Window { Width = 1280, Height = 800, Content = main };
+            win.Show();
+            await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+            T Get<T>(string name) where T : Control => main.FindControl<T>(name)!;
+            Rect Seen(string name)
+            {
+                var c = Get<Control>(name);
+                return new Rect(c.TranslatePoint(default, main)!.Value, c.TranslatePoint(new Point(c.Bounds.Width, c.Bounds.Height), main)!.Value);
+            }
+            var view = Get<PatternView>("View");
+            foreach (var (w, h) in new[] { (1280, 800), (800, 1280), (711, 1138), (1138, 711) })
+                foreach (int scale in new[] { 60, 80, 130 })
+                {
+                    win.Width = w; win.Height = h;
+                    Get<NumberSlider>("ScaleInput").Value = scale;
+                    await Task.Delay(30);
+                    Go(main, Step.Pattern);
+                    Get<RadioButton>("ToolPaint").IsChecked = true;
+                    view.Fit();
+                    Shot(win, $"33-größe-{scale}-{w}x{h}");
+                    Assert.Equal(48 * scale / 100.0, Seen("MenuButton").Width, 0.6);
+                    foreach (var name in new[] { "MenuButton", "StepPhoto", "StepStitch", "Undo", "FitButton", "Toolbar", "ShapeBox", "ColorList" })
+                    {
+                        var a = Seen(name);
+                        Assert.True(a.X >= 0 && a.Right <= w + 1.5 && a.Bottom <= h + 1.5, $"{w} × {h}, {scale} %, {name}: {a}");
+                    }
+                    Assert.True(Seen("MenuButton").Right <= Seen("StepPhoto").X && Seen("StepStitch").Right < Seen("Undo").X, $"{w} × {h}, {scale} %: Schritte liegen auf den Knöpfen");
+                    Go(main, Step.Photo);
+                    Shot(win, $"34-größe-foto-{scale}-{w}x{h}");
+                    Assert.True(Seen("NextStep").Right <= w && Seen("NextStep").Bottom <= h && Seen("Preview").Height > 60, $"{w} × {h}, {scale} %: {Seen("NextStep")} {Seen("Preview")}");
+
+                    var menu = Get<Button>("MenuButton").Flyout!;
+                    menu.ShowAt(Get<Button>("MenuButton"));
+                    await Task.Delay(30);
+                    var top = TopLevel.GetTopLevel(Get<Control>("DesignBox"))!;
+                    using (var frame = top.CaptureRenderedFrame())
+                        if (frame != null && Environment.GetEnvironmentVariable("STICHIT_BILDER") is { Length: > 0 } shots) frame.Save(Path.Combine(shots, $"35-größe-menü-{scale}-{w}x{h}.png"), new PngBitmapEncoderOptions());
+                    Assert.True(top.Bounds.Height <= h, $"{w} × {h}, {scale} %: Menü {top.Bounds.Height} hoch");
+                    menu.Hide();
+                    await Task.Delay(30);
+                    Assert.Equal(scale, new StateStore(dir).Scale);
+                }
+
+            // Verkleinert trifft der Stift weiter genau das Kästchen darunter
+            win.Width = 1280; win.Height = 800;
+            Get<NumberSlider>("ScaleInput").Value = 75;
+            await Task.Delay(30);
+            Go(main, Step.Stitch);
+            view.Fit();
+            Get<RadioButton>("ToolMark").IsChecked = true;
+            win.CaptureRenderedFrame();
+            // Mitte des Musters neben den Randzahlen
+            var middle = view.TranslatePoint(new Point(view.Bounds.Width / 2 + 13 / 0.75, (view.Bounds.Height - view.BottomSpace) / 2 + 9 / 0.75), win)!.Value;
+            win.MouseDown(middle, MouseButton.Left); win.MouseUp(middle, MouseButton.Left);
+            var p = main.Current!;
+            int cell = Array.IndexOf(p.Done, true);
+            Assert.Equal(1, main.Editor!.Done);
+            Assert.InRange(cell % p.Width, p.Width / 2 - 1, p.Width / 2 + 1);
+            Assert.InRange(cell / p.Width, p.Height / 2 - 1, p.Height / 2 + 1);
+
+            // Das Muster selbst bleibt beim Verstellen gleich groß
+            view.Zoom(3, new Point(400, 300));
+            double shown = view.CellSize * 0.75;
+            Get<NumberSlider>("ScaleInput").Value = 120;
+            Assert.Equal(shown, view.CellSize * 1.2, 0.001);
+            // Zahl von Hand eintippen
+            var field = Get<NumberSlider>("ScaleInput").GetLogicalDescendants().OfType<NumericUpDown>().Single();
+            field.Text = "90";
+            Assert.Equal(90, Get<NumberSlider>("ScaleInput").Value);
+            win.Close();
+
+            // Nach dem Neustart gilt die Größe wieder
+            new StateStore(dir).Scale = 80;
+            Assert.Equal(80, new MainView(new StateStore(dir)).FindControl<NumberSlider>("ScaleInput")!.Value);
+            // Unbrauchbarer Inhalt schadet nicht
+            File.WriteAllText(Path.Combine(dir, "groesse.txt"), "5000");
+            Assert.Equal(130, new MainView(new StateStore(dir)).FindControl<NumberSlider>("ScaleInput")!.Value);
+            Assert.Equal(100, new StateStore(Path.Combine(dir, "leer")).Scale);
+        }
+        finally { Directory.Delete(dir, true); }
     });
 
     [Fact]

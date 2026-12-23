@@ -21,8 +21,9 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 
 - **Foto anpassen** ändert nie das gespeicherte Foto, sondern nur Ausschnitt und Tonwerte in den Einstellungen (Dateiversion 5). Vorschau und Umwandlung nutzen dieselbe Tabelle. Helligkeit ist eine Gammakurve, damit Lichter nicht zulaufen.
 
-- **Aufbau der Oberfläche:** drei Schritte, jeder zeigt nur seine Werkzeuge und beginnt mit der Hand. Dateien, PDF und Garnliste ein-/ausblenden liegen hinter ☰, immer ganz links oben. Beim Öffnen geht es bei „Sticken“ weiter, wenn schon Haken da sind, sonst bei „Muster“.
-- **Hell/Dunkel** folgt dem Gerät, bis man umschaltet; danach gilt die gemerkte Wahl. Farben stehen nur in `App.axaml` und `SceneLook`.
+- **Aufbau der Oberfläche:** drei Schritte, jeder zeigt nur seine Werkzeuge und beginnt mit der Hand. Dateien, PDF, Ansicht (Farbe, Symbole, Beides, Foto), Garnliste ein-/ausblenden, Design und Größe liegen hinter ☰, immer ganz links oben. Beim Öffnen geht es bei „Sticken“ weiter, wenn schon Haken da sind, sonst bei „Muster“.
+- **Größe der Bedienung** (60–130 %) skaliert alles außer dem Muster: `PatternView.UiScale` gleicht sie aus, damit Symbole, Raster und Zoomstufe gleich bleiben. Das offene Menü folgt erst beim nächsten Öffnen, sonst rutscht der Regler unter dem Finger weg.
+- **Design:** „Automatisch“ folgt dem Gerät (Android oder Windows), „Hell“ und „Dunkel“ gelten fest. Die Wahl wird gemerkt. Farben stehen nur in `App.axaml` und `SceneLook`.
 - **Hochkant** liegt die Seitenleiste unter dem Muster. Geprüft werden 1280 × 800 und 1138 × 711, jeweils quer und hochkant (`ViewTests`).
 - **Avalonia-Eigenheiten:** Spalten und Zeilen eines `Grid` einzeln ändern, nie die ganze Liste ersetzen (automatische Spalten bekommen sonst Breite 0). Umordnen nach einer Größenänderung erst nach dem laufenden Layoutdurchgang.
 

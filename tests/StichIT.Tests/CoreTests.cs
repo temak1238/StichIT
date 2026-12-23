@@ -136,4 +136,56 @@ public class CoreTests
         mem.Position = 0;
         Assert.Throws<InvalidDataException>(() => PatternFile.Load(mem));
     }
+
+    private static StitchProgress Progress() =>
+        new(new Pattern(3, 2, [0, 1, Pattern.Empty, 0, 0, 1], [new(Dmc.Find("310")!, 'X'), new(Dmc.Find("666")!, 'O')]));
+
+    [Fact]
+    public void Abhaken_zählt_je_Farbe_und_lässt_sich_zurücknehmen()
+    {
+        var p = Progress();
+        int changes = 0;
+        p.Changed += () => changes++;
+        p.Begin(0, 0); p.Extend(2, 0); p.Extend(9, 0);   // über den Rand hinaus und über ein leeres Kästchen
+        Assert.Equal(2, p.End());
+        Assert.Equal((2, 5, 1), (p.Done, p.Total, changes));
+        Assert.Equal([1, 1], p.DoneByColor);
+        p.Begin(0, 1, onlyColor: 1); p.Extend(2, 1); p.End();
+        Assert.Equal([1, 2], p.DoneByColor);
+        p.Undo(); p.Undo();
+        Assert.Equal(0, p.Done);
+        p.Redo();
+        Assert.Equal(2, p.Done);
+        p.Clear();
+        Assert.False(p.CanRedo);
+        p.Undo();
+        Assert.Equal(2, p.Done);
+        p.Begin(0, 1); p.Cancel();
+        Assert.Equal(2, p.Done);
+        Assert.Equal(p.Done, new StitchProgress(p.Pattern).Done);
+    }
+
+    [Fact]
+    public void Fortschritt_steht_in_der_Datei_und_ohne_bleibt_sie_für_ältere_Versionen_lesbar()
+    {
+        var p = Progress();
+        static (string Json, MemoryStream File) Write(Pattern x)
+        {
+            var mem = new MemoryStream();
+            PatternFile.Save(x, mem);
+            mem.Position = 0;
+            using var gz = new StreamReader(new GZipStream(mem, CompressionMode.Decompress, true));
+            var json = gz.ReadToEnd();
+            mem.Position = 0;
+            return (json, mem);
+        }
+        Assert.Contains("\"version\":1", Write(p.Pattern).Json);
+        p.Begin(2, 1); p.End();
+        var (text, file) = Write(p.Pattern);
+        Assert.Contains("\"version\":2", text);
+        file.Position = file.Length;
+        file.Write(new byte[50]);   // Reste einer längeren alten Datei stören nicht
+        file.Position = 0;
+        Assert.Equal(p.Pattern.Done, PatternFile.Load(file).Done);
+    }
 }

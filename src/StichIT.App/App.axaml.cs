@@ -13,14 +13,24 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var view = new MainView();
+            var view = new MainView(StateStore.ForApp());
             desktop.MainWindow = new Window { Title = "StichIT", Width = 1200, Height = 760, MinWidth = 700, MinHeight = 480, Content = view };
-            if (desktop.Args is [var file, ..]) view.OpenPath(file);
+            view.Start(desktop.Args is [var file, ..] ? file : null);
+            desktop.MainWindow.Closing += (_, _) => view.SaveState();
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)
-            activity.MainViewFactory = () => new MainView();
+            activity.MainViewFactory = () => Mobile();
         else if (ApplicationLifetime is ISingleViewApplicationLifetime single)
-            single.MainView = new MainView();
+            single.MainView = Mobile();
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private MainView Mobile()
+    {
+        var view = new MainView(StateStore.ForApp());
+        // Android darf Apps im Hintergrund jederzeit beenden
+        if (this.TryGetFeature<IActivatableLifetime>() is { } life) life.Deactivated += (_, _) => view.SaveState();
+        view.Start(null);
+        return view;
     }
 }

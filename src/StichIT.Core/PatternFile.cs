@@ -8,14 +8,15 @@ namespace StichIT.Core;
 public static class PatternFile
 {
     public const string Extension = ".stichit";
-    private const int CurrentVersion = 1;
+    // 1: Muster; 2: dazu der Fortschritt. Ohne Fortschritt bleibt es bei 1, damit ältere Versionen die Datei lesen.
+    private const int CurrentVersion = 2;
     private const long MaxJson = 32 * 1024 * 1024;
 
     public static void Save(Pattern p, Stream target)
     {
-        var dto = new FileDto(CurrentVersion, p.Width, p.Height,
+        var dto = new FileDto(p.Done.Contains(true) ? CurrentVersion : 1, p.Width, p.Height,
             p.Colors.Select(c => new ColorDto(c.Thread.Id, c.Symbol.ToString())).ToArray(),
-            p.Cells, p.PartStitches.ToArray(), p.BackStitches.ToArray());
+            p.Cells, p.PartStitches.ToArray(), p.BackStitches.ToArray(), PackDone(p));
         using var gz = new GZipStream(target, CompressionLevel.Optimal, leaveOpen: true);
         JsonSerializer.Serialize(gz, dto, FileJson.Default.FileDto);
     }
@@ -58,13 +59,27 @@ public static class PatternFile
                 throw new InvalidDataException("Ungültiger Rückstich.");
             p.BackStitches.Add(s);
         }
+        if (dto.Done is { } done)
+        {
+            if (done.Length != (p.Cells.Length + 7) / 8) throw new InvalidDataException("Der Fortschritt passt nicht zum Muster.");
+            for (int i = 0; i < p.Done.Length; i++) p.Done[i] = (done[i / 8] >> i % 8 & 1) != 0 && p.Cells[i] != Pattern.Empty;
+        }
         return p;
+    }
+
+    /// <summary>Ein Bit je Kästchen; null ohne Fortschritt.</summary>
+    private static byte[]? PackDone(Pattern p)
+    {
+        if (!p.Done.Contains(true)) return null;
+        var bits = new byte[(p.Done.Length + 7) / 8];
+        for (int i = 0; i < p.Done.Length; i++) if (p.Done[i]) bits[i / 8] |= (byte)(1 << i % 8);
+        return bits;
     }
 }
 
 internal sealed record ColorDto(string Dmc, string Symbol);
-internal sealed record FileDto(int Version, int Width, int Height, ColorDto[] Colors, byte[] Cells, PartStitch[]? Parts, BackStitch[]? Backs);
+internal sealed record FileDto(int Version, int Width, int Height, ColorDto[] Colors, byte[] Cells, PartStitch[]? Parts, BackStitch[]? Backs, byte[]? Done);
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, RespectNullableAnnotations = true)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(FileDto))]
 internal sealed partial class FileJson : JsonSerializerContext;

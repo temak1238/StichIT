@@ -59,6 +59,15 @@ public sealed class PatternScene
         return SKImage.FromBitmap(bmp);
     }
 
+    /// <summary>Überzug für abgehakte Kästchen: blassgrün, die Garnfarbe schimmert noch durch.</summary>
+    public static SKImage DoneOverlay(Pattern p)
+    {
+        using var bmp = new SKBitmap(new SKImageInfo(p.Width, p.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        var px = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bmp.GetPixelSpan());
+        for (int i = 0; i < px.Length; i++) px[i] = p.Done[i] ? 0xD8C8ECC4u : 0;   // ABGR
+        return SKImage.FromBitmap(bmp);
+    }
+
     private static SKImage Atlas(Pattern p)
     {
         int rows = Math.Max(1, (p.Colors.Count + AtlasColumns - 1) / AtlasColumns);
@@ -78,7 +87,7 @@ public sealed class PatternScene
     }
 
     /// <param name="scale">Kästchenbreite in Einheiten der Ansicht.</param>
-    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy)
+    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy, SKImage? done = null)
     {
         using var paint = new SKPaint();
         paint.Color = new SKColor(0x16, 0x1A, 0x21);
@@ -105,6 +114,7 @@ public sealed class PatternScene
                         canvas.DrawAtlas(_atlas, b.Sprites, b.Places, b.Colors, SKBlendMode.Modulate, Soft, paint);
             canvas.RestoreToCount(saved);
         }
+        if (done != null) canvas.DrawImage(done, area, Sharp, paint);
         DrawGrid(canvas, paint, area, scale, ox, oy, x0, x1, y0, y1);
         DrawRulers(canvas, paint, width, height, scale, ox, oy, x0, x1, y0, y1);
     }

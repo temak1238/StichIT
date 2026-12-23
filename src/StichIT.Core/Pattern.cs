@@ -23,6 +23,8 @@ public sealed class Pattern
     /// <summary>Je Kästchen der Index in <see cref="Colors"/> oder <see cref="Empty"/>, zeilenweise.</summary>
     public byte[] Cells { get; }
     public IReadOnlyList<PatternColor> Colors { get; }
+    /// <summary>Gestickte Kästchen, geändert über <see cref="StitchProgress"/>.</summary>
+    public bool[] Done { get; }
     public List<PartStitch> PartStitches { get; } = new();
     public List<BackStitch> BackStitches { get; } = new();
 
@@ -33,6 +35,7 @@ public sealed class Pattern
         if (colors.Count > MaxColors) throw new ArgumentException($"Ein Muster hat höchstens {MaxColors} Farben.");
         if (cells.Any(c => c != Empty && c >= colors.Count)) throw new ArgumentException("Ein Kästchen verweist auf eine unbekannte Farbe.");
         Width = width; Height = height; Cells = cells; Colors = colors;
+        Done = new bool[cells.Length];
     }
 
     public byte this[int x, int y] => Cells[y * Width + x];

@@ -5,18 +5,20 @@
              Background="#0F1115">
   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
     <Border x:Name="Side" Grid.RowSpan="3" Width="310" Background="#1A1F28">
-      <Grid RowDefinitions="Auto,*" Margin="12">
-        <StackPanel Spacing="6">
+      <DockPanel x:Name="SidePanel" Margin="12">
+        <StackPanel x:Name="SideTop" DockPanel.Dock="Top" Spacing="6">
           <Grid ColumnDefinitions="*,6,*">
             <Button x:Name="OpenImage" Content="Bild öffnen" Classes="accent" />
             <Button x:Name="OpenPattern" Grid.Column="2" Content="Muster öffnen" />
           </Grid>
-          <Button x:Name="Save" Content="Muster speichern" IsEnabled="False" />
+          <Grid ColumnDefinitions="*,6,*">
+            <Button x:Name="Save" Content="Speichern" IsEnabled="False" />
+            <Button x:Name="SaveAs" Grid.Column="2" Content="Speichern als" IsEnabled="False" />
+          </Grid>
           <StackPanel x:Name="Options" Spacing="4" IsEnabled="False">
-            <TextBlock x:Name="WidthText" Classes="head" />
-            <Slider x:Name="WidthSlider" Minimum="20" Maximum="400" Value="150" TickFrequency="1" IsSnapToTickEnabled="True" />
-            <TextBlock x:Name="ColorsText" Classes="head" />
-            <Slider x:Name="ColorsSlider" Minimum="2" Maximum="60" Value="25" TickFrequency="1" IsSnapToTickEnabled="True" />
+            <local:NumberSlider x:Name="WidthInput" Label="Breite in Stichen" Minimum="20" Maximum="999" SliderMaximum="400" Value="150" />
+            <TextBlock x:Name="HeightText" Classes="dim" Margin="0,-6,0,6" />
+            <local:NumberSlider x:Name="ColorsInput" Label="Höchstzahl Farben" Minimum="2" Maximum="60" SliderMaximum="60" Value="25" />
             <CheckBox x:Name="Smooth" Content="Einzelne Stiche glätten" IsChecked="True" />
           </StackPanel>
           <Grid ColumnDefinitions="Auto,*">
@@ -24,9 +26,15 @@
             <ComboBox x:Name="Fabric" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="40" />
           </Grid>
           <TextBlock x:Name="SizeText" Classes="dim" />
+          <StackPanel x:Name="ProgressPanel" Spacing="4" IsVisible="False">
+            <TextBlock x:Name="ProgressText" Classes="head" TextWrapping="Wrap" />
+            <ProgressBar x:Name="ProgressLine" Minimum="0" Maximum="1" Height="8" />
+            <TextBlock Classes="dim" Text="Größe und Farben sind gesperrt, solange Stiche abgehakt sind." />
+            <Button x:Name="ResetProgress" Content="Alle Haken entfernen" />
+          </StackPanel>
           <TextBlock x:Name="ListHead" Classes="head" Text="Garne" />
         </StackPanel>
-        <ListBox x:Name="ColorList" Grid.Row="1" Background="Transparent" SelectionMode="Single,Toggle" Margin="0,4,0,0">
+        <ListBox x:Name="ColorList" Background="Transparent" SelectionMode="Single,Toggle" Margin="0,4,0,0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="local:ColorRow">
               <Grid ColumnDefinitions="Auto,Auto,*,Auto">
@@ -38,11 +46,15 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-      </Grid>
+      </DockPanel>
     </Border>
 
     <WrapPanel Grid.Column="1" Margin="8,4">
       <Button x:Name="ToggleSide" Content="☰" Width="44" Margin="0,0,10,0" />
+      <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" IsChecked="True" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+      <RadioButton x:Name="ToolMark" Content="Stift: abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="4,0,10,0" />
+      <Button x:Name="Undo" Content="Rückgängig" IsEnabled="False" Margin="0,0,4,0" />
+      <Button x:Name="Redo" Content="Wiederholen" IsEnabled="False" Margin="0,0,14,0" />
       <RadioButton x:Name="ModeColor" Content="Farbe" GroupName="Mode" Margin="0,0,14,0" />
       <RadioButton x:Name="ModeSymbol" Content="Symbole" GroupName="Mode" Margin="0,0,14,0" />
       <RadioButton x:Name="ModeBoth" Content="Beides" GroupName="Mode" IsChecked="True" Margin="0,0,14,0" />
@@ -61,5 +73,19 @@
       <TextBlock x:Name="Status" Classes="dim" />
       <TextBlock x:Name="Speed" Grid.Column="1" Classes="dim" />
     </Grid>
+
+    <!-- Rückfrage, liegt über allem -->
+    <Border x:Name="AskPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
+      <Border Background="#1A1F28" CornerRadius="10" Padding="20" MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="14">
+          <TextBlock TextWrapping="Wrap" FontSize="16" Text="Der Fortschritt ist noch in keiner Datei gespeichert. Vorher speichern?" />
+          <Grid ColumnDefinitions="*,6,*,6,*">
+            <Button x:Name="AskSave" Content="Speichern" Classes="accent" />
+            <Button x:Name="AskDiscard" Grid.Column="2" Content="Verwerfen" />
+            <Button x:Name="AskCancel" Grid.Column="4" Content="Abbrechen" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Border>
   </Grid>
 </UserControl>

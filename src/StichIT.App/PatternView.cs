@@ -10,13 +10,26 @@ using StichIT.Core;
 
 namespace StichIT.App;
 
-/// <summary>Zeigt ein Muster. Ein Finger, Stift oder Maus verschiebt, zwei Finger oder das Mausrad zoomen,
-/// Antippen meldet das Kästchen.</summary>
+public enum Tool
+{
+    /// <summary>Verschieben, Antippen meldet das Kästchen.</summary>
+    Hand,
+    /// <summary>Abhaken mit Stift, Finger oder Maus.</summary>
+    Mark,
+}
+
+/// <summary>Zeigt ein Muster. Was ein Finger, Stift oder die Maus tut, bestimmt das Werkzeug; zwei Finger verschieben
+/// und zoomen immer, dazu Mausrad und rechte Maustaste.</summary>
 public sealed class PatternView : Control
 {
     private const float MaxScale = 90, TapSlop = 8;
 
     private Pattern? _pattern;
+    private StitchProgress? _progress;
+    private SKImage? _done;
+    private int _doneVersion = -1;
+    private int? _strokePointer;
+    private bool _strokeByPen;
     private SKImage? _photo;
     private PatternScene? _scene;
     private ViewMode _mode = ViewMode.Both;
@@ -40,9 +53,12 @@ public sealed class PatternView : Control
     /// <summary>Hervorgehobene Farbe oder -1.</summary>
     public int Highlight { get => _highlight; set { if (_highlight != value) { _highlight = value; Rebuild(); } } }
     public double CellSize => _scale;
+    public Tool Tool { get; set; }
 
-    public void Show(Pattern? pattern, SKImage? photo)
+    public void Show(Pattern? pattern, StitchProgress? progress, SKImage? photo)
     {
+        _strokePointer = null; _pointers.Clear();
+        _progress = progress; _done = null; _doneVersion = -1;
         bool sameSize = _pattern != null && pattern != null && _pattern.Width == pattern.Width && _pattern.Height == pattern.Height;
         _pattern = pattern; _photo = photo; _highlight = -1;
         if (!sameSize) Fit();
@@ -99,18 +115,56 @@ public sealed class PatternView : Control
     {
         base.OnPointerPressed(e);
         if (_pattern == null) return;
-        var p = e.GetPosition(this);
+        var point = e.GetCurrentPoint(this);
+        var p = point.Position;
+        e.Handled = true;
+        if (_strokePointer != null)
+        {
+            // Handballen neben dem Stift nicht beachten; ein zweiter Finger macht aus dem Abhaken eine Zoomgeste,
+            // und der Stift hat Vorrang vor einem aufliegenden Finger
+            if (_strokeByPen) return;
+            _progress!.Cancel();
+            _strokePointer = null;
+            _moved = true;
+            InvalidateVisual();
+        }
+        bool pen = e.Pointer.Type == PointerType.Pen;
+        if (pen) _pointers.Clear();
+        if (Tool == Tool.Mark && _progress != null && _mode != ViewMode.Photo && _pointers.Count == 0 && point.Properties is { IsRightButtonPressed: false, IsMiddleButtonPressed: false })
+        {
+            _strokePointer = e.Pointer.Id; _strokeByPen = pen;
+            // Für den Fall, dass gleich ein zweiter Finger dazukommt
+            if (!pen) _pointers[e.Pointer.Id] = p;
+            _pressedAt = p; _moved = false; _meter.Start();
+            var (cx, cy) = CellAt(p);
+            _progress.Begin(cx, cy, _highlight, point.Properties.IsEraser ? false : null);
+            e.Pointer.Capture(this);
+            InvalidateVisual();
+            return;
+        }
         if (_pointers.Count == 0) { _pressedAt = p; _moved = false; _meter.Start(); } else _moved = true;
         if (_pointers.Count < 2) _pointers[e.Pointer.Id] = p;
         e.Pointer.Capture(this);
-        e.Handled = true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_pattern == null || !_pointers.TryGetValue(e.Pointer.Id, out var old)) return;
+        if (_pattern == null) return;
         var now = e.GetPosition(this);
+        if (_strokePointer == e.Pointer.Id)
+        {
+            foreach (var step in e.GetIntermediatePoints(this))
+            {
+                var (cx, cy) = CellAt(step.Position);
+                _progress!.Extend(cx, cy);
+            }
+            if (_pointers.ContainsKey(e.Pointer.Id)) _pointers[e.Pointer.Id] = now;
+            e.Handled = true;
+            InvalidateVisual();
+            return;
+        }
+        if (!_pointers.TryGetValue(e.Pointer.Id, out var old)) return;
         if (!_moved)
         {
             if (Distance(now, _pressedAt) < TapSlop) return;
@@ -132,17 +186,30 @@ public sealed class PatternView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (EndStroke(e.Pointer)) return;
         if (!_pointers.Remove(e.Pointer.Id) || _pointers.Count > 0 || _pattern == null) return;
         if (_moved) { if (_meter.Stop() is { } fps) SpeedMeasured?.Invoke(fps); return; }
-        int x = (int)Math.Floor((_pressedAt.X - _ox) / _scale), y = (int)Math.Floor((_pressedAt.Y - _oy) / _scale);
+        var (x, y) = CellAt(_pressedAt);
         if (x >= 0 && y >= 0 && x < _pattern.Width && y < _pattern.Height) CellTapped?.Invoke(x, y);
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (EndStroke(e.Pointer)) return;
         _pointers.Remove(e.Pointer.Id);
     }
+
+    private bool EndStroke(IPointer pointer)
+    {
+        if (_strokePointer != pointer.Id) return false;
+        _strokePointer = null;
+        _pointers.Remove(pointer.Id);
+        _progress!.End();
+        return true;
+    }
+
+    private (int X, int Y) CellAt(Point p) => ((int)Math.Floor((p.X - _ox) / _scale), (int)Math.Floor((p.Y - _oy) / _scale));
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
@@ -158,10 +225,16 @@ public sealed class PatternView : Control
     {
         // Ohne gezeichnete Fläche bekäme die Ansicht keine Eingaben
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
-        if (_scene != null) context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _meter, (float)_scale, (float)_ox, (float)_oy));
+        if (_scene == null) return;
+        if (_progress != null && _doneVersion != _progress.Version)
+        {
+            _doneVersion = _progress.Version;
+            _done = _progress.Done > 0 ? PatternScene.DoneOverlay(_progress.Pattern) : null;
+        }
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _meter, (float)_scale, (float)_ox, (float)_oy));
     }
 
-    private sealed class DrawOperation(Rect bounds, PatternScene scene, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
+    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public bool HitTest(Point p) => bounds.Contains(p);
@@ -172,7 +245,7 @@ public sealed class PatternView : Control
         {
             if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
             using var lease = feature.Lease();
-            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy);
+            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done);
             meter.Frame();
         }
     }

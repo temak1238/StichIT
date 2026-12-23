@@ -14,16 +14,24 @@ $folder = Join-Path $publish "StichIT-$version-win-x64"
 $apkOut = Join-Path $publish 'apk'
 foreach ($d in $folder, $apkOut) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
 
-dotnet test (Join-Path $root 'tests\StichIT.Tests')
-if ($LASTEXITCODE -ne 0) { throw 'Tests fehlgeschlagen' }
+dotnet restore (Join-Path $root 'StichIT.slnx')
+if ($LASTEXITCODE -ne 0) { throw 'Pakete laden fehlgeschlagen' }
+
+# Tests (Debug) und APK (Release) teilen keine Ausgabeordner und laufen gleichzeitig
+$apkJob = Start-ThreadJob {
+    dotnet publish (Join-Path $using:root 'src\StichIT.Android') -c Release --no-restore -o $using:apkOut 2>&1
+    if ($LASTEXITCODE -ne 0) { throw 'APK fehlgeschlagen' }
+}
+dotnet test (Join-Path $root 'tests\StichIT.Tests') --no-restore
+$testsOk = $LASTEXITCODE -eq 0
+$apkJob | Receive-Job -Wait -AutoRemoveJob
+if (-not $testsOk) { throw 'Tests fehlgeschlagen' }
 
 dotnet publish (Join-Path $root 'src\StichIT.Desktop') -c Release -r win-x64 --self-contained -o $folder
 if ($LASTEXITCODE -ne 0) { throw 'Windows-Paket fehlgeschlagen' }
 Copy-Item (Join-Path $root 'LICENSE') $folder
 Compress-Archive -Path $folder -DestinationPath "$folder.zip" -Force
 
-dotnet publish (Join-Path $root 'src\StichIT.Android') -c Release -o $apkOut
-if ($LASTEXITCODE -ne 0) { throw 'APK fehlgeschlagen' }
 Copy-Item (Join-Path $apkOut '*-Signed.apk') (Join-Path $publish "StichIT-$version.apk") -Force
 Remove-Item $apkOut -Recurse -Force
 

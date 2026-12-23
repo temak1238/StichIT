@@ -16,8 +16,12 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="RadioButton">
-      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="RadioButton.tool">
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="14,0" />
     </Style>
     <Style Selector="TextBlock.head">
       <Setter Property="FontWeight" Value="SemiBold" />

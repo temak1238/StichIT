@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using SkiaSharp;
 using StichIT.App;
@@ -373,7 +374,7 @@ public class ViewTests(ITestOutputHelper log)
         ed.Fill(0, 0, view.PaintColor >= 0 ? view.PaintColor : p.Colors.Count - 1);
         Assert.False(main.FindControl<StackPanel>("Options")!.IsVisible);
         Click("Reconvert");
-        Click("AskPrimary");
+        Click("AskSecondary");   // Verwerfen
         var sw = Stopwatch.StartNew();
         while ((main.IsBusy || main.Editor == null || main.Editor == ed) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
         Assert.False(main.Editor!.CanUndo);
@@ -516,6 +517,51 @@ public class ViewTests(ITestOutputHelper log)
         Page(print, 0, "pdf-1-übersicht"); Page(print, 1, "pdf-2-garnliste"); Page(print, 1 + lists, "pdf-3-muster");
         Page(new PatternPrint(p, o with { Color = false }), 1 + lists, "pdf-4-schwarzweiß");
     }
+
+    [Fact]
+    public Task Neu_erzeugen_überschreibt_die_gespeicherte_Datei_nicht() => Run(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;
+        try
+        {
+            var main = new MainView();
+            var win = new Window { Width = 1280, Height = 800, Content = main };
+            win.Show();
+            await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+            var path = Path.Combine(dir, "blume.stichit");
+            using (var f = File.Create(path)) PatternFile.Save(main.Current!, f);
+            var file = await win.StorageProvider.TryGetFileFromPathAsync(path);
+            Assert.NotNull(file);
+            await main.OpenAsync(new MemoryStream(File.ReadAllBytes(path)), "blume.stichit", file);
+            Assert.Equal(("blume", true), main.SaveTarget);
+
+            void Click(string name) => main.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            async Task New(PatternEditor old)
+            {
+                var sw = Stopwatch.StartNew();
+                while ((main.IsBusy || main.Editor == null || main.Editor == old) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
+                Assert.NotSame(old, main.Editor);
+            }
+            var ed = main.Editor!;
+            ed.Begin(StrokeKind.Mark, 0, 0); ed.Extend(20, 0); ed.End();
+
+            Click("Reconvert");
+            Click("AskCancel");
+            await Task.Delay(50);
+            Assert.Same(ed, main.Editor);
+            Assert.True(main.SaveTarget.HasFile);
+
+            Click("Reconvert");
+            Assert.Equal("Vorher speichern", main.FindControl<Button>("AskPrimary")!.Content);
+            Click("AskPrimary");
+            await New(ed);
+            Assert.Equal(0, main.Editor!.Done);
+            Assert.Equal(("blume 2", false), main.SaveTarget);
+            using (var f = File.OpenRead(path)) Assert.Equal(21, PatternFile.Load(f).Done.Count(d => d));   // Haken stehen in der alten Datei
+            win.Close();
+        }
+        finally { Directory.Delete(dir, true); }
+    });
 
     [Fact]
     public void Foto_Ansicht_zeigt_dieselben_Farben_wie_die_Umwandlung_sieht()

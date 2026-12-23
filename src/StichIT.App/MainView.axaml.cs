@@ -74,6 +74,8 @@ public partial class MainView : UserControl
     public PatternEditor? Editor => _editor;
     /// <summary>Änderungen, die noch in keiner Datei stehen.</summary>
     public bool Unsaved => _unsaved;
+    /// <summary>Name und ob „Speichern“ ohne Nachfrage in eine bekannte Datei schreibt.</summary>
+    public (string Name, bool HasFile) SaveTarget => (_name, _file != null || _bookmark != null);
 
     private bool Edited => _editedBefore || _editor is { CanUndo: true };
     /// <summary>Neu umwandeln würde Haken oder Änderungen verwerfen.</summary>
@@ -359,8 +361,16 @@ public partial class MainView : UserControl
     private async Task ReconvertAsync()
     {
         if (_image == null) return;
-        if (await AskAsync("Größe und Farben ändern heißt, das Muster neu aus dem Foto zu erzeugen. Haken und eigene Änderungen gehen dabei verloren.",
-                "Neu erzeugen", null) != Answer.Primary) return;
+        const string what = "Größe und Farben ändern heißt, das Muster neu aus dem Foto zu erzeugen, ohne Haken und eigene Änderungen.";
+        if (_unsaved)
+        {
+            var a = await AskAsync(what + " Das bisherige Muster ist noch nicht vollständig gespeichert.", "Vorher speichern", "Verwerfen");
+            if (a == Answer.Cancel || a == Answer.Primary && !await SaveAsync(false)) return;
+        }
+        else if (await AskAsync(what + " Die gespeicherte Datei bleibt, wie sie ist.", "Neu erzeugen", null) != Answer.Primary) return;
+        // Das neue Muster darf die Datei mit den Haken nicht überschreiben: „Speichern“ fragt wieder nach einem Namen
+        if (_file != null || _bookmark != null) _name = PatternFile.NextName(_name);
+        _file = null; _bookmark = null;
         Release();
         await ConvertAsync();
     }

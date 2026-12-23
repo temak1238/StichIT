@@ -390,6 +390,13 @@ public class CoreTests
     [InlineData(".stichit", "Muster")]
     public void Name_ohne_auch_doppelte_Endung(string file, string name) => Assert.Equal(name, PatternFile.BaseName(file));
 
+    [Theory]
+    [InlineData("Blume", "Blume 2")]
+    [InlineData("Blume 2", "Blume 3")]
+    [InlineData("Weihnachten 2026", "Weihnachten 2026 2")]
+    [InlineData("7", "7 2")]
+    public void Name_für_eine_weitere_Fassung(string name, string next) => Assert.Equal(next, PatternFile.NextName(name));
+
     [Fact]
     public void Garnverbrauch_ist_plausibel()
     {

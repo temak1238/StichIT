@@ -16,6 +16,14 @@ public static class PatternFile
         return name.Trim() is { Length: > 0 } n ? n : "Muster";
     }
 
+    /// <summary>Name für eine weitere Fassung: „Blume“ → „Blume 2“ → „Blume 3“.</summary>
+    public static string NextName(string name)
+    {
+        int space = name.LastIndexOf(' ');
+        return space > 0 && int.TryParse(name.AsSpan(space + 1), System.Globalization.NumberStyles.None, null, out int n) && n is >= 2 and < 1000
+            ? $"{name[..space]} {n + 1}" : name + " 2";
+    }
+
     // 1: Muster; 2: dazu der Fortschritt; 3: dazu das Foto; 4: Teil- und Rückstiche; 5: Foto mit Zuschnitt oder Tonwerten. Geschrieben wird die kleinste passende,
     // damit ältere Versionen möglichst viele Dateien lesen.
     private const int CurrentVersion = 5;

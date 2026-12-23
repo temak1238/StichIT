@@ -12,7 +12,7 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 - **Werkzeuge statt Zeigerart:** „Hand“ (Standard) verschiebt, „Abhaken“, „Malen“ und „Radieren“ wirken beim Streichen, „Füllen“ und „Pipette“ beim Antippen, jeweils mit Stift, Finger oder Maus, damit auch Tablets ohne Stift funktionieren. Zwei Finger verschieben und zoomen immer. Solange der Stift aufliegt, zählen Finger nicht (Handballen).
 - **Regler haben immer ein Zahlenfeld** (`NumberSlider`); das Feld darf über das Reglerende hinausgehen.
 - Ein gemeinsames Rückgängig für Abhaken und Bearbeiten (`PatternEditor`). Übermalte Stiche verlieren den Haken, beim Ersetzen eines Garns bleibt er.
-- Wurde am Muster gearbeitet, ist die Umwandlung gesperrt; „Größe und Farben ändern“ erzeugt nach Rückfrage neu.
+- Wurde am Muster gearbeitet, ist die Umwandlung gesperrt; „Größe und Farben ändern“ erzeugt nach Rückfrage neu. Danach fragt „Speichern“ wieder nach einem Namen („Blume 2“), damit die Datei mit den Haken nicht überschrieben wird.
 - **Foto und Einstellungen** liegen in der `.stichit`-Datei (Version 3), höchstens 3000 Punkte lang und ohne Aufnahmedaten wie den Ort. Im Arbeitsstand ist das Foto eine eigene Datei, die nur bei einem neuen Foto geschrieben wird.
 - Der Arbeitsstand liegt laufend im Datenordner der App, in die eigene Datei kommt er erst mit „Speichern“. Dateien mit Fortschritt haben mindestens Version 2, mit Teil- oder Rückstichen Version 4.
 

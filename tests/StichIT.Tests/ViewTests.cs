@@ -414,7 +414,7 @@ public class ViewTests(ITestOutputHelper log)
         Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfUp; Drag(500, 250, 800, 250);
         Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfDown; Drag(500, 320, 800, 320);
         Choose(red);
-        Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.Quarter; Drag(500, 243, 800, 243); Drag(500, 390, 800, 390);
+        Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.Quarter; Drag(500, 180, 800, 180); Drag(500, 390, 800, 390);   // eigene Reihen, sonst verdrängen sie die halben Stiche
         Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfUp && s.Color == pale);
         Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfDown);
         Assert.Contains(p.PartStitches, s => s.Kind is >= PartKind.QuarterTopLeft && s.Color == red);

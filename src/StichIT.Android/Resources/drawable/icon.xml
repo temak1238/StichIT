@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kreuzstich auf Stoff -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="#1E2633" android:pathData="M20,4h68a16,16 0 0 1 16,16v68a16,16 0 0 1 -16,16h-68a16,16 0 0 1 -16,-16v-68a16,16 0 0 1 16,-16z" />
+  <path android:strokeColor="#E4637C" android:strokeWidth="15" android:strokeLineCap="round" android:pathData="M30,78L78,30" />
+  <path android:strokeColor="#F6A5B4" android:strokeWidth="15" android:strokeLineCap="round" android:pathData="M30,30L78,78" />
+</vector>

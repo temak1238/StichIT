@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plattformunabhängiger Kern: Garne, Muster, Umwandlung, Dateiformat. Keine Oberfläche, keine Bildbibliothek. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/dmc.tsv" LogicalName="dmc.tsv" />
+  </ItemGroup>
+</Project>

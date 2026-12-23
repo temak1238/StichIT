@@ -1,0 +1,12 @@
+bin/
+obj/
+publish/
+.vs/
+*.user
+*.keystore
+*.stichit
+
+# Fotos der Garnkarte und eigene Testbilder bleiben lokal
+GarnFarbtabelle/
+Testbilder/
+.claude/

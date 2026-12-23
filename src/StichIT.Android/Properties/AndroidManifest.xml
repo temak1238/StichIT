@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keine Berechtigungen: Bilder und Muster kommen über die Dateiauswahl des Systems, die App braucht kein Internet. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
+  <application android:label="StichIT" android:icon="@drawable/icon" android:largeHeap="true" />
+</manifest>

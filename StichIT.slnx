@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/StichIT.Core/StichIT.Core.csproj" />
+  <Project Path="src/StichIT.App/StichIT.App.csproj" />
+  <Project Path="src/StichIT.Desktop/StichIT.Desktop.csproj" />
+  <Project Path="src/StichIT.Android/StichIT.Android.csproj" />
+  <Project Path="tests/StichIT.Tests/StichIT.Tests.csproj" />
+  <Project Path="tools/ThreadColors/ThreadColors.csproj" />
+</Solution>

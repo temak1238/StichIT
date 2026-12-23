@@ -1,0 +1,57 @@
+namespace StichIT.Core;
+
+/// <summary>Eine Farbe im Muster: Garn und das Symbol im Zählmuster.</summary>
+public sealed record PatternColor(Thread Thread, char Symbol);
+
+public enum PartKind { HalfUp, HalfDown, QuarterTopLeft, QuarterTopRight, QuarterBottomLeft, QuarterBottomRight }
+
+/// <summary>Teilstich in einem Kästchen (Halb- oder Viertelstich).</summary>
+public sealed record PartStitch(int X, int Y, PartKind Kind, int Color);
+
+/// <summary>Rückstich zwischen zwei Punkten in halben Kästchen (2 = eine Kästchenbreite).</summary>
+public sealed record BackStitch(int X1, int Y1, int X2, int Y2, int Color);
+
+/// <summary>Stickmuster: Raster aus Kreuzstichen, dazu Teil- und Rückstiche.</summary>
+public sealed class Pattern
+{
+    public const byte Empty = 255;
+    public const int MaxColors = 60;
+    public const int MaxSize = 999;
+
+    public int Width { get; }
+    public int Height { get; }
+    /// <summary>Je Kästchen der Index in <see cref="Colors"/> oder <see cref="Empty"/>, zeilenweise.</summary>
+    public byte[] Cells { get; }
+    public IReadOnlyList<PatternColor> Colors { get; }
+    public List<PartStitch> PartStitches { get; } = new();
+    public List<BackStitch> BackStitches { get; } = new();
+
+    public Pattern(int width, int height, byte[] cells, IReadOnlyList<PatternColor> colors)
+    {
+        if (width is < 1 or > MaxSize || height is < 1 or > MaxSize) throw new ArgumentException($"Ein Muster hat 1 bis {MaxSize} Stiche je Seite.");
+        if (cells.Length != width * height) throw new ArgumentException("Die Zahl der Kästchen passt nicht zur Größe.");
+        if (colors.Count > MaxColors) throw new ArgumentException($"Ein Muster hat höchstens {MaxColors} Farben.");
+        if (cells.Any(c => c != Empty && c >= colors.Count)) throw new ArgumentException("Ein Kästchen verweist auf eine unbekannte Farbe.");
+        Width = width; Height = height; Cells = cells; Colors = colors;
+    }
+
+    public byte this[int x, int y] => Cells[y * Width + x];
+
+    /// <summary>Zahl der Kreuzstiche je Farbe.</summary>
+    public int[] CountStitches()
+    {
+        var n = new int[Colors.Count];
+        foreach (var c in Cells) if (c != Empty) n[c]++;
+        return n;
+    }
+
+    /// <summary>Kantenlänge in cm auf Aida mit der angegebenen Zahl Stiche je Zoll (14 = 5,5 Stiche/cm).</summary>
+    public static double SizeCm(int stitches, double count) => stitches / count * 2.54;
+}
+
+/// <summary>Zeichen fürs Zählmuster; leicht verwechselbare (0/O, 1/l/I, 5/S …) fehlen.</summary>
+public static class Symbols
+{
+    public const string All = "XOTAVZHKNUEFLMRWY234679abdefghkmnrtyBCDGJPQ+=#%&@?!<>*$/~^";
+    public static char Get(int i) => i < All.Length ? All[i] : (char)('\u00C0' + i - All.Length);
+}

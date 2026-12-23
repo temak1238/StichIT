@@ -1,0 +1,200 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using SkiaSharp;
+using StichIT.Core;
+
+namespace StichIT.App;
+
+/// <summary>Zeigt ein Muster. Ein Finger, Stift oder Maus verschiebt, zwei Finger oder das Mausrad zoomen,
+/// Antippen meldet das Kästchen.</summary>
+public sealed class PatternView : Control
+{
+    private const float MaxScale = 90, TapSlop = 8;
+
+    private Pattern? _pattern;
+    private SKImage? _photo;
+    private PatternScene? _scene;
+    private ViewMode _mode = ViewMode.Both;
+    private int _highlight = -1;
+    private double _scale = 1, _ox, _oy;
+    private bool _fitted = true;
+
+    private readonly Dictionary<int, Point> _pointers = new();
+    private Point _pressedAt;
+    private bool _moved;
+    private readonly FrameMeter _meter = new();
+
+    /// <summary>Angetipptes Kästchen (Spalte, Zeile ab 0).</summary>
+    public event Action<int, int>? CellTapped;
+    /// <summary>Nach einer Bewegung: Bilder je Sekunde.</summary>
+    public event Action<double>? SpeedMeasured;
+
+    public PatternView() => ClipToBounds = true;
+
+    public ViewMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Rebuild(); } } }
+    /// <summary>Hervorgehobene Farbe oder -1.</summary>
+    public int Highlight { get => _highlight; set { if (_highlight != value) { _highlight = value; Rebuild(); } } }
+    public double CellSize => _scale;
+
+    public void Show(Pattern? pattern, SKImage? photo)
+    {
+        bool sameSize = _pattern != null && pattern != null && _pattern.Width == pattern.Width && _pattern.Height == pattern.Height;
+        _pattern = pattern; _photo = photo; _highlight = -1;
+        if (!sameSize) Fit();
+        Rebuild();
+    }
+
+    public void Fit()
+    {
+        _fitted = true;
+        if (_pattern == null || Bounds.Width <= 0) return;
+        const double left = 34, top = 26, gap = 8;
+        double w = Math.Max(1, Bounds.Width - left - gap), h = Math.Max(1, Bounds.Height - top - gap);
+        _scale = Math.Min(w / _pattern.Width, h / _pattern.Height);
+        _ox = left + (w - _pattern.Width * _scale) / 2;
+        _oy = top + (h - _pattern.Height * _scale) / 2;
+        InvalidateVisual();
+    }
+
+    public void Zoom(double factor, Point center)
+    {
+        if (_pattern == null) return;
+        double min = Math.Min(1, 0.5 * Math.Min(Bounds.Width / _pattern.Width, Bounds.Height / _pattern.Height));
+        double s = Math.Clamp(_scale * factor, min, MaxScale);
+        _ox = center.X - (center.X - _ox) * s / _scale;
+        _oy = center.Y - (center.Y - _oy) * s / _scale;
+        _scale = s; _fitted = false;
+        KeepVisible();
+    }
+
+    private void Pan(Vector d) { _ox += d.X; _oy += d.Y; _fitted = false; KeepVisible(); }
+
+    /// <summary>Ein Stück des Musters bleibt immer im Bild.</summary>
+    private void KeepVisible()
+    {
+        const double rest = 80;
+        _ox = Math.Clamp(_ox, rest - _pattern!.Width * _scale, Math.Max(rest, Bounds.Width - rest));
+        _oy = Math.Clamp(_oy, rest - _pattern.Height * _scale, Math.Max(rest, Bounds.Height - rest));
+        InvalidateVisual();
+    }
+
+    private void Rebuild()
+    {
+        _scene = _pattern == null ? null : new PatternScene(_pattern, _mode, _highlight, _photo);
+        InvalidateVisual();
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (_fitted) Fit();
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (_pattern == null) return;
+        var p = e.GetPosition(this);
+        if (_pointers.Count == 0) { _pressedAt = p; _moved = false; _meter.Start(); } else _moved = true;
+        if (_pointers.Count < 2) _pointers[e.Pointer.Id] = p;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_pattern == null || !_pointers.TryGetValue(e.Pointer.Id, out var old)) return;
+        var now = e.GetPosition(this);
+        if (!_moved)
+        {
+            if (Distance(now, _pressedAt) < TapSlop) return;
+            _moved = true;
+        }
+        if (_pointers.Count == 1) Pan(now - old);
+        else
+        {
+            var other = _pointers.First(k => k.Key != e.Pointer.Id).Value;
+            Point c0 = Middle(old, other), c1 = Middle(now, other);
+            double d0 = Distance(old, other), d1 = Distance(now, other);
+            Pan(c1 - c0);
+            if (d0 > 10 && d1 > 10) Zoom(d1 / d0, c1);
+        }
+        _pointers[e.Pointer.Id] = now;
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_pointers.Remove(e.Pointer.Id) || _pointers.Count > 0 || _pattern == null) return;
+        if (_moved) { if (_meter.Stop() is { } fps) SpeedMeasured?.Invoke(fps); return; }
+        int x = (int)Math.Floor((_pressedAt.X - _ox) / _scale), y = (int)Math.Floor((_pressedAt.Y - _oy) / _scale);
+        if (x >= 0 && y >= 0 && x < _pattern.Width && y < _pattern.Height) CellTapped?.Invoke(x, y);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        _pointers.Remove(e.Pointer.Id);
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        Zoom(Math.Pow(1.2, e.Delta.Y), e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+    private static Point Middle(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+
+    public override void Render(DrawingContext context)
+    {
+        // Ohne gezeichnete Fläche bekäme die Ansicht keine Eingaben
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        if (_scene != null) context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _meter, (float)_scale, (float)_ox, (float)_oy));
+    }
+
+    private sealed class DrawOperation(Rect bounds, PatternScene scene, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+        public bool HitTest(Point p) => bounds.Contains(p);
+        public bool Equals(ICustomDrawOperation? other) => false;
+        public void Dispose() { }
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
+            using var lease = feature.Lease();
+            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy);
+            meter.Frame();
+        }
+    }
+
+    /// <summary>Zählt gezeichnete Bilder während einer Bewegung. Pausen ohne Bewegung zählen nicht mit.</summary>
+    private sealed class FrameMeter
+    {
+        private readonly object _lock = new();
+        private long _last; private double _seconds; private int _frames;
+
+        public void Start() { lock (_lock) { _last = 0; _seconds = 0; _frames = 0; } }
+
+        public void Frame()
+        {
+            lock (_lock)
+            {
+                long now = Stopwatch.GetTimestamp();
+                if (_last != 0 && Stopwatch.GetElapsedTime(_last, now).TotalSeconds is var s and < 0.25) { _seconds += s; _frames++; }
+                _last = now;
+            }
+        }
+
+        public double? Stop() { lock (_lock) return _frames >= 10 ? _frames / _seconds : null; }
+    }
+}

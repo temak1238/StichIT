@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:StichIT.App"
+             x:Class="StichIT.App.MainView"
+             Background="#0F1115">
+  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
+    <Border x:Name="Side" Grid.RowSpan="3" Width="310" Background="#1A1F28">
+      <Grid RowDefinitions="Auto,*" Margin="12">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,6,*">
+            <Button x:Name="OpenImage" Content="Bild öffnen" Classes="accent" />
+            <Button x:Name="OpenPattern" Grid.Column="2" Content="Muster öffnen" />
+          </Grid>
+          <Button x:Name="Save" Content="Muster speichern" IsEnabled="False" />
+          <StackPanel x:Name="Options" Spacing="4" IsEnabled="False">
+            <TextBlock x:Name="WidthText" Classes="head" />
+            <Slider x:Name="WidthSlider" Minimum="20" Maximum="400" Value="150" TickFrequency="1" IsSnapToTickEnabled="True" />
+            <TextBlock x:Name="ColorsText" Classes="head" />
+            <Slider x:Name="ColorsSlider" Minimum="2" Maximum="60" Value="25" TickFrequency="1" IsSnapToTickEnabled="True" />
+            <CheckBox x:Name="Smooth" Content="Einzelne Stiche glätten" IsChecked="True" />
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock Text="Stoff" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <ComboBox x:Name="Fabric" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="40" />
+          </Grid>
+          <TextBlock x:Name="SizeText" Classes="dim" />
+          <TextBlock x:Name="ListHead" Classes="head" Text="Garne" />
+        </StackPanel>
+        <ListBox x:Name="ColorList" Grid.Row="1" Background="Transparent" SelectionMode="Single,Toggle" Margin="0,4,0,0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:ColorRow">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                <Border Width="34" Height="24" CornerRadius="4" Background="{Binding Brush}" BorderBrush="#55FFFFFF" BorderThickness="1" />
+                <TextBlock Grid.Column="1" Text="{Binding Symbol}" Width="30" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
+                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Count}" VerticalAlignment="Center" Classes="dim" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <WrapPanel Grid.Column="1" Margin="8,4">
+      <Button x:Name="ToggleSide" Content="☰" Width="44" Margin="0,0,10,0" />
+      <RadioButton x:Name="ModeColor" Content="Farbe" GroupName="Mode" Margin="0,0,14,0" />
+      <RadioButton x:Name="ModeSymbol" Content="Symbole" GroupName="Mode" Margin="0,0,14,0" />
+      <RadioButton x:Name="ModeBoth" Content="Beides" GroupName="Mode" IsChecked="True" Margin="0,0,14,0" />
+      <RadioButton x:Name="ModePhoto" Content="Foto" GroupName="Mode" IsEnabled="False" Margin="0,0,14,0" />
+      <Button x:Name="FitButton" Content="Einpassen" />
+    </WrapPanel>
+
+    <Panel Grid.Row="1" Grid.Column="1">
+      <local:PatternView x:Name="View" />
+      <TextBlock x:Name="Hint" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" TextAlignment="Center"
+                 Text="Öffne ein Bild, um daraus ein Stickmuster zu machen." />
+      <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Top" />
+    </Panel>
+
+    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="10,6">
+      <TextBlock x:Name="Status" Classes="dim" />
+      <TextBlock x:Name="Speed" Grid.Column="1" Classes="dim" />
+    </Grid>
+  </Grid>
+</UserControl>

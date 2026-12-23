@@ -5,7 +5,9 @@
     <RootNamespace>StichIT.Droid</RootNamespace>
     <AssemblyName>StichIT.Droid</AssemblyName>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
-    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <!-- Für den Emulator: -p:StichITEmulator=true -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(StichITEmulator)' == 'true'">android-x64</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <ApplicationId>de.stichit.app</ApplicationId>
     <ApplicationTitle>StichIT</ApplicationTitle>
@@ -20,4 +22,11 @@
   <ItemGroup>
     <ProjectReference Include="../StichIT.App/StichIT.App.csproj" />
   </ItemGroup>
+  <!-- Release immer mit demselben Schlüssel signieren, sonst lässt sich ein Update nicht über die alte Version
+       installieren. Schlüssel und Kennwort liegen außerhalb des Repos. Fehlen sie, gilt der Debug-Schlüssel des Rechners;
+       build/Publish-GitHub.ps1 veröffentlicht so eine APK nicht. -->
+  <PropertyGroup>
+    <StichITSigningProps Condition="'$(StichITSigningProps)' == ''">$(MSBuildThisFileDirectory)../../../Auth/StichIT-release.props</StichITSigningProps>
+  </PropertyGroup>
+  <Import Project="$(StichITSigningProps)" Condition="'$(Configuration)' == 'Release' And Exists('$(StichITSigningProps)')" />
 </Project>

@@ -14,6 +14,11 @@ Geplant sind Abhaken, Bearbeiten, Teil- und Rückstiche, PDF-Ausgabe und Austaus
 
 Alles läuft auf dem Gerät. Die App braucht kein Internet und keine Berechtigungen.
 
+## Installieren
+**Android-Tablet (Android 8 oder neuer), mit automatischen Updates:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ und als Quelle `https://github.com/temak1238/StichIT` eintragen. Obtainium holt die APK aus dem neuesten Release und meldet neue Versionen. Wer die Vorabversion 0.1.0 installiert hat, muss sie einmal deinstallieren; gespeicherte Muster bleiben erhalten.
+
+**Windows:** `StichIT-<Version>-win-x64.zip` aus den [Releases](https://github.com/temak1238/StichIT/releases/latest) entpacken und `StichIT.exe` starten. Das Programm ist nicht signiert, Windows fragt deshalb beim ersten Start nach.
+
 ## Bauen
 .NET 10 SDK, für das Tablet zusätzlich der Workload `android` und das Android SDK.
 
@@ -30,6 +35,9 @@ pwsh build/Build-Package.ps1   # Windows-Paket und APK nach publish\
 | `src/StichIT.App` | gemeinsame Oberfläche (Avalonia, Skia) |
 | `src/StichIT.Desktop`, `src/StichIT.Android` | Startprogramme |
 | `tools/ThreadColors` | misst Garnfarben aus Fotos einer Farbkarte |
+
+## Lizenz
+[MIT](LICENSE)
 
 ## Garnfarben
 Die Farbwerte sind selbst aus Fotos einer Garnkarte gemessen und nur Näherungen: Licht, Kamera und Bildschirm verfälschen Farben. Im Zweifel gilt der Vergleich mit dem echten Garn. DMC ist eine Marke der DMC-Gruppe; dieses Projekt steht in keiner Verbindung zu DMC.

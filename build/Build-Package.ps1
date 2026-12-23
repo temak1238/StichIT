@@ -3,7 +3,7 @@
     Führt die Tests aus und baut das Windows-Paket und die Tablet-APK nach publish\.
 .NOTES
     Voraussetzungen: .NET 10 SDK mit Workload "android", Android SDK, pwsh 7.
-    Die APK ist mit dem Debug-Schlüssel dieses Rechners signiert (Prototyp).
+    Signierschlüssel der APK: siehe src\StichIT.Android\StichIT.Android.csproj.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -19,6 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Tests fehlgeschlagen' }
 
 dotnet publish (Join-Path $root 'src\StichIT.Desktop') -c Release -r win-x64 --self-contained -o $folder
 if ($LASTEXITCODE -ne 0) { throw 'Windows-Paket fehlgeschlagen' }
+Copy-Item (Join-Path $root 'LICENSE') $folder
 Compress-Archive -Path $folder -DestinationPath "$folder.zip" -Force
 
 dotnet publish (Join-Path $root 'src\StichIT.Android') -c Release -o $apkOut

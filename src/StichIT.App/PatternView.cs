@@ -318,7 +318,7 @@ public sealed class PatternView : Control
         if (_editor != null && _doneVersion != _editor.DoneVersion)
         {
             _doneVersion = _editor.DoneVersion;
-            _done = _editor.Done > 0 ? PatternScene.DoneOverlay(_editor.Pattern) : null;
+            _done = _editor.Done > 0 ? PatternScene.DoneMask(_editor.Pattern) : null;
         }
         if (_editor != null && (_layer == null || _layerVersion != _editor.LayerVersion))
         {

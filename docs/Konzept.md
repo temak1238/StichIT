@@ -16,6 +16,12 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 - **Foto und Einstellungen** liegen in der `.stichit`-Datei (Version 3), höchstens 3000 Punkte lang und ohne Aufnahmedaten wie den Ort. Im Arbeitsstand ist das Foto eine eigene Datei, die nur bei einem neuen Foto geschrieben wird.
 - Der Arbeitsstand liegt laufend im Datenordner der App, in die eigene Datei kommt er erst mit „Speichern“. Dateien mit Fortschritt haben mindestens Version 2, mit Teil- oder Rückstichen Version 4.
 
+- **Abgehakt** zeigt hellen Grund mit Häkchen, klein gezoomt eine Schraffur. Eine Farbe allein reicht nicht, sie fällt auf ähnlichen Garnen nicht auf (Test über alle Garne).
+- **Dateidialog:** Namen ohne Endung vorschlagen, Avalonia hängt `DefaultExtension` selbst an.
+
+## Garnverbrauch
+Je Kreuzstich 4,83 Kästchenbreiten Faden (vorn zwei Diagonalen, hinten zwei gerade Stücke), halber Stich die Hälfte, Viertelstich 30 %, Rückstich das Dreifache seiner Länge mit einem Faden. Dazu 20 % Zuschlag. Ein Strang hat 8 m mit 6 Fäden.
+
 ## Umwandlung
 1. Verkleinern als Flächenmittel in linearem Licht, ein Wert je Stich.
 2. Farben im OKLab-Raum gruppieren (k-Means), jede Gruppe auf ein eigenes Garn einrasten, frei gebliebene Plätze mit dem Garn füllen, das den Restfehler am stärksten senkt.
@@ -31,6 +37,7 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 | 4a | Bearbeiten: Malen, Radieren, Füllen, Pipette, Garn hinzufügen und ersetzen, Rückgängig | fertig |
 | 4b | Teil- und Rückstiche zeichnen, radieren und anzeigen | fertig |
 | 4c | Rückstiche abhaken, Auswahl kopieren und spiegeln | offen |
-| 5 | PDF mit Symbolen und Garnliste samt Verbrauch, OXS | offen |
+| 5a | PDF mit Symbolen und Garnliste samt Verbrauch | fertig |
+| 5b | Austausch per OXS | offen |
 | – | Design: eigener Durchgang, wenn die Funktionen stehen | offen |
 | 6 | Text, weitere Garnmarken, Garnvorrat | offen |

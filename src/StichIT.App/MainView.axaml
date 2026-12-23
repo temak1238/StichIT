@@ -16,6 +16,7 @@
             <Button x:Name="Save" Content="Speichern" IsEnabled="False" />
             <Button x:Name="SaveAs" Grid.Column="2" Content="Speichern als" IsEnabled="False" />
           </Grid>
+          <Button x:Name="Print" Content="PDF und Garnliste" IsEnabled="False" />
           <StackPanel x:Name="Options" Spacing="4" IsEnabled="False">
             <local:NumberSlider x:Name="WidthInput" Label="Breite in Stichen" Minimum="20" Maximum="999" SliderMaximum="400" Value="150" />
             <TextBlock x:Name="HeightText" Classes="dim" Margin="0,-6,0,6" />
@@ -125,6 +126,34 @@
             <Button x:Name="AskSecondary" MinWidth="120" />
             <Button x:Name="AskCancel" Content="Abbrechen" MinWidth="120" />
           </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- PDF -->
+    <Border x:Name="PrintPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
+      <Border Background="#1A1F28" CornerRadius="10" Padding="20" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="8">
+          <TextBlock Text="PDF erstellen" FontSize="16" FontWeight="SemiBold" />
+          <ComboBox x:Name="PrintContent" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Inhalt">
+            <ComboBoxItem Content="Muster und Garnliste" />
+            <ComboBoxItem Content="Nur Garnliste (Einkaufszettel)" />
+          </ComboBox>
+          <ComboBox x:Name="PrintColor" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Darstellung">
+            <ComboBoxItem Content="Farbig mit Symbolen" />
+            <ComboBoxItem Content="Schwarz-weiß mit Symbolen" />
+          </ComboBox>
+          <ComboBox x:Name="PrintSize" SelectedIndex="1" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Kästchengröße">
+            <ComboBoxItem Content="Kleine Kästchen (2,5 mm)" />
+            <ComboBoxItem Content="Mittlere Kästchen (3,3 mm)" />
+            <ComboBoxItem Content="Große Kästchen (4,4 mm)" />
+          </ComboBox>
+          <local:NumberSlider x:Name="PrintStrands" Label="Fäden in der Nadel" Minimum="1" Maximum="6" SliderMaximum="6" Value="2" />
+          <TextBlock x:Name="PrintInfo" Classes="dim" />
+          <Grid ColumnDefinitions="*,6,*">
+            <Button x:Name="PrintStart" Content="Erstellen" Classes="accent" />
+            <Button x:Name="PrintCancel" Grid.Column="2" Content="Abbrechen" />
+          </Grid>
         </StackPanel>
       </Border>
     </Border>

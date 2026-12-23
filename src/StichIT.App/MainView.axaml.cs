@@ -124,6 +124,12 @@ public partial class MainView : UserControl
         View.CellTapped += CellTapped;
         View.SpeedMeasured += fps => Speed.Text = $"{fps:0} Bilder/s";
 
+        Print.Click += (_, _) => { if (_editor != null) { UpdatePrintInfo(); PrintPanel.IsVisible = true; } };
+        PrintCancel.Click += (_, _) => PrintPanel.IsVisible = false;
+        PrintStart.Click += async (_, _) => await PrintAsync();
+        PrintContent.SelectionChanged += (_, _) => UpdatePrintInfo();
+        PrintSize.SelectionChanged += (_, _) => UpdatePrintInfo();
+
         AddThread.Click += async (_, _) => await AddThreadAsync();
         ReplaceThread.Click += async (_, _) => await ReplaceThreadAsync();
         PickCancel.Click += (_, _) => _picking?.TrySetResult(null);
@@ -417,7 +423,7 @@ public partial class MainView : UserControl
     {
         _pattern = p;
         Hint.IsVisible = false;
-        Save.IsEnabled = SaveAs.IsEnabled = AddThread.IsEnabled = true;
+        Save.IsEnabled = SaveAs.IsEnabled = Print.IsEnabled = AddThread.IsEnabled = true;
         _editor = new PatternEditor(p);
         _editor.Changed += EditorChanged;
         _unsaved = false;
@@ -487,7 +493,7 @@ public partial class MainView : UserControl
     {
         if (_store == null || await Task.Run(_store.Load) is not var (p, info) || _pattern != null) return;
         await UsePhotoAsync(p.Source);
-        _name = info.Name; _bookmark = info.Bookmark;
+        _name = PatternFile.BaseName(info.Name + PatternFile.Extension); _bookmark = info.Bookmark;
         Show(p);
         _unsaved = info.Unsaved;
         _stateDelay.Stop(); _stateChanged = false;
@@ -541,7 +547,7 @@ public partial class MainView : UserControl
 
     private void Remember(string name)
     {
-        _name = Path.GetFileNameWithoutExtension(name) is { Length: > 0 } n ? n : "Muster";
+        _name = PatternFile.BaseName(name);
         _file = null; _bookmark = null;
     }
 
@@ -567,7 +573,8 @@ public partial class MainView : UserControl
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }   // verschoben oder gesperrt: neu fragen
             file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Muster speichern", SuggestedFileName = _name + PatternFile.Extension,
+                // Ohne Endung vorschlagen: Der Dialog hängt DefaultExtension selbst an
+                Title = "Muster speichern", SuggestedFileName = _name,
                 DefaultExtension = PatternFile.Extension.TrimStart('.'), FileTypeChoices = [PatternType],
             });
             if (file == null) return false;
@@ -593,10 +600,52 @@ public partial class MainView : UserControl
         }
         if (_editor != ed) return;
         _file = file;
-        _name = Path.GetFileNameWithoutExtension(file.Name) is { Length: > 0 } n ? n : _name;
+        _name = PatternFile.BaseName(file.Name);
         if ((ed.Version, ed.PaletteVersion) == version) _unsaved = false;
         await RememberFileAsync();
         Status.Text = $"Gespeichert: {file.Name}";
+    }
+
+    // ------------------------------------------------------------------ PDF
+
+    private PrintOptions CurrentPrint() => new(_name, PrintColor.SelectedIndex != 1, PrintSize.SelectedIndex switch { 0 => 2.5, 2 => 4.4, _ => 3.3 },
+        FabricCounts[Math.Max(0, Fabric.SelectedIndex)], PrintStrands.Value, PrintContent.SelectedIndex == 1);
+
+    private void UpdatePrintInfo()
+    {
+        if (_pattern == null) return;
+        var o = CurrentPrint();
+        PrintColor.IsEnabled = PrintSize.IsEnabled = !o.ListOnly;
+        int pages = new PatternPrint(_pattern, o).PageCount;
+        PrintInfo.Text = $"{pages} {(pages == 1 ? "Seite" : "Seiten")} A4, Stoff Aida {o.Count:0}. Den Stoff stellst du links im Menü ein.";
+    }
+
+    private async Task PrintAsync()
+    {
+        if (_pattern is not { } p || TopLevel.GetTopLevel(this) is not { } top) return;
+        PrintPanel.IsVisible = false;
+        try
+        {
+            var o = CurrentPrint();
+            var copy = p.Clone();
+            var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "PDF speichern", SuggestedFileName = o.ListOnly ? _name + " Garnliste" : _name, DefaultExtension = "pdf", FileTypeChoices = [FilePickerFileTypes.Pdf],
+            });
+            if (file == null) return;
+            Busy.IsVisible = true;
+            using var mem = new MemoryStream();
+            await Task.Run(() => new PatternPrint(copy, o).WritePdf(mem));
+            mem.Position = 0;
+            await using (var s = await file.OpenWriteAsync())
+            {
+                if (s.CanSeek) s.SetLength(0);
+                await mem.CopyToAsync(s);
+            }
+            Status.Text = $"PDF gespeichert: {file.Name}";
+        }
+        catch (Exception e) { ShowError(e); }
+        finally { Busy.IsVisible = false; }
     }
 
     private void ShowError(Exception e) => Status.Text = "Fehler: " + e.Message;

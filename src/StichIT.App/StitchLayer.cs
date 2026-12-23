@@ -6,7 +6,7 @@ namespace StichIT.App;
 /// <summary>Teil- und Rückstiche zum Zeichnen über dem Raster; Kopie des Stands, weil im Render-Thread gezeichnet wird.</summary>
 public sealed class StitchLayer
 {
-    private static readonly SKColor DoneColor = new(0xB5, 0xDD, 0xB0);
+    private static readonly SKColor DoneColor = new(0xE4, 0xE8, 0xEC), CheckColor = new(0x12, 0x6B, 0x2E);
     private static readonly SKTypeface Bold = SKTypeface.FromFamilyName(null, SKFontStyle.Bold);
 
     private readonly PartStitch[] _parts;
@@ -15,13 +15,15 @@ public sealed class StitchLayer
     private readonly string[] _symbols;
     private readonly int _highlight;
     private readonly bool _showSymbols;
+    private readonly float _symbolsFrom;
 
-    public StitchLayer(Pattern p, ViewMode mode, int highlight)
+    public StitchLayer(Pattern p, ViewMode mode, int highlight, bool forPrint = false)
     {
         _parts = [.. p.PartStitches]; _lines = [.. p.BackStitches];
         _colors = p.Colors.Select(c => new SKColor(c.Thread.Rgb | 0xFF000000)).ToArray();
         _symbols = p.Colors.Select(c => c.Symbol.ToString()).ToArray();
         _highlight = highlight;
+        _symbolsFrom = forPrint ? 0 : 18;
         _showSymbols = mode != ViewMode.Color;
     }
 
@@ -55,7 +57,9 @@ public sealed class StitchLayer
             bool half = s.Kind is PartKind.HalfUp or PartKind.HalfDown;
             ax += dx; ay += dy;
             if (half) { bx -= dx; by -= dy; }
-            var c = s.Done ? DoneColor : _colors[s.Color];
+            // Auf Papier zählt der Fortschritt nicht
+            bool done = s.Done && _symbolsFrom > 0;
+            var c = done ? DoneColor : _colors[s.Color];
             byte alpha = (byte)(Faded(s.Color) ? 50 : 255);
             if (scale >= 7)
             {
@@ -66,9 +70,16 @@ public sealed class StitchLayer
             line.Color = c.WithAlpha(alpha);
             line.StrokeWidth = scale * 0.34f;
             canvas.DrawLine(x + ax * scale, y + ay * scale, x + bx * scale, y + by * scale, line);
-            if (!_showSymbols || scale < 18 || s.Done) continue;
-            text.Color = (c.ToLuma() < 0.5f ? SKColors.White : SKColors.Black).WithAlpha(alpha);
             float cx = half ? 0.5f : (ax + bx) / 2, cy = half ? 0.5f : (ay + by) / 2;
+            if (done && scale >= 11)
+            {
+                float u = scale * 0.13f, mx = x + cx * scale, my = y + cy * scale;
+                line.Color = CheckColor.WithAlpha(alpha); line.StrokeWidth = Math.Max(1.2f, scale * 0.07f);
+                canvas.DrawLine(mx - u, my, mx - u * 0.25f, my + u * 0.7f, line);
+                canvas.DrawLine(mx - u * 0.25f, my + u * 0.7f, mx + u, my - u * 0.8f, line);
+            }
+            if (!_showSymbols || scale < _symbolsFrom || done) continue;
+            text.Color = (c.ToLuma() < 0.5f ? SKColors.White : SKColors.Black).WithAlpha(alpha);
             font.MeasureText(_symbols[s.Color], out var b, text);
             canvas.DrawText(_symbols[s.Color], x + cx * scale - b.MidX, y + cy * scale - b.MidY, SKTextAlign.Left, font, text);
         }

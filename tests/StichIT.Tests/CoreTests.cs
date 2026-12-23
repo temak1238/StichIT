@@ -380,4 +380,31 @@ public class CoreTests
         e.Undo();
         Assert.Equal(2, e.Pattern.BackStitches.Count);
     }
+
+    [Theory]
+    [InlineData("blume.stichit", "blume")]
+    [InlineData("blume.stichit.stichit", "blume")]
+    [InlineData("blume.STICHIT.stichit.stichit", "blume")]
+    [InlineData("oma.2026.stichit", "oma.2026")]
+    [InlineData("foto.jpg", "foto")]
+    [InlineData(".stichit", "Muster")]
+    public void Name_ohne_auch_doppelte_Endung(string file, string name) => Assert.Equal(name, PatternFile.BaseName(file));
+
+    [Fact]
+    public void Garnverbrauch_ist_plausibel()
+    {
+        // Faustregel: ein Strang reicht auf Aida 14 mit 2 Fäden für rund 1.700 bis 2.300 Kreuzstiche
+        var p = new Pattern(100, 20, new byte[2000], [new(Dmc.Find("310")!, 'X'), new(Dmc.Find("666")!, 'O')]);
+        var need = Assert.Single(ThreadUsage.Calculate(p, 14, 2));
+        Assert.InRange(need.Skeins, 0.85, 1.15);
+        Assert.Equal((2000, 0, 0), (need.Crosses, need.Parts, need.Lines));
+        Assert.Equal(2, ThreadUsage.Calculate(p, 14, 4)[0].Skeins / need.Skeins, 3);
+        Assert.Equal(0.5, ThreadUsage.Calculate(p, 28, 2)[0].Skeins / need.Skeins, 3);
+
+        p.BackStitches.Add(new BackStitch(0, 0, 20, 0, 1));
+        p.PartStitches.Add(new PartStitch(0, 0, PartKind.HalfUp, 1));
+        var red = ThreadUsage.Calculate(p, 14, 2)[1];
+        Assert.Equal(("666", 0, 1, 1, 1), (red.Color.Thread.Id, red.Crosses, red.Parts, red.Lines, red.SkeinsToBuy));
+        Assert.InRange(red.Meters, 0.06, 0.09);   // 10 Kästchen Rückstich und ein halber Kreuzstich
+    }
 }

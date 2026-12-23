@@ -13,6 +13,9 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="StichIT.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../StichIT.Core/StichIT.Core.csproj" />
   </ItemGroup>
 </Project>

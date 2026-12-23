@@ -423,6 +423,10 @@ public class ViewTests(ITestOutputHelper log)
         Shot(win, "13-teil-und-rückstiche");
         win.MouseUp(new Point(1100, 560), MouseButton.Left);
 
+        Get<Button>("Print").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Contains("Seiten A4", Get<TextBlock>("PrintInfo").Text);
+        Shot(win, "17-pdf-dialog");
+        Get<Button>("PrintCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Get<ComboBox>("ModeBox").SelectedIndex = 1;
         Shot(win, "14-nur-symbole");
         Get<ComboBox>("ModeBox").SelectedIndex = 2;
@@ -452,6 +456,66 @@ public class ViewTests(ITestOutputHelper log)
         Shot(win, "16-hochkant-offen");
         win.Close();
     });
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(20)]
+    public void Abgehakt_ist_auf_jeder_Garnfarbe_zu_erkennen(int cell)
+    {
+        foreach (var t in Dmc.Threads)
+        {
+            var p = new Pattern(20, 10, new byte[200], [new(t, 'X')]);
+            for (int i = 0; i < 200; i++) p.Done[i] = i % 20 < 10;
+            using var bmp = new SKBitmap(20 * cell, 10 * cell);
+            using (var c = new SKCanvas(bmp)) new PatternScene(p, ViewMode.Color, -1, null).Draw(c, bmp.Width, bmp.Height, cell, 0, 0, PatternScene.DoneMask(p));
+            // Hell- und Dunkelanteile zweier Felder vergleichen, abseits der Lineale
+            (double Mean, double Spread) Look(int x0)
+            {
+                var v = new List<double>();
+                for (int y = 8 * cell; y < 9 * cell; y++) for (int x = x0 * cell; x < (x0 + 1) * cell; x++) v.Add(bmp.GetPixel(x, y).ToLuma());
+                return (v.Average(), v.Max() - v.Min());
+            }
+            // 30 Punkte Lineal links: mit kleinen Kästchen erst dahinter messen
+            var done = Look(9); var open = Look(15);
+            Assert.True(Math.Abs(done.Mean - open.Mean) > 0.12 || done.Spread - open.Spread > 0.2, $"DMC {t.Id}: {done} / {open}");
+        }
+    }
+
+    [Fact]
+    public void PDF_hat_Übersicht_Garnliste_und_alle_Musterseiten()
+    {
+        var (img, _) = ImageLoader.Load(new MemoryStream(TestImage()));
+        var p = PatternConverter.Convert(img, new ConvertOptions(120, 40));
+        var ed = new PatternEditor(p);
+        ed.Begin(StrokeKind.Paint, 5, 5, 1, null, StitchShape.HalfUp); ed.Extend(15, 5); ed.End();
+        ed.Begin(StrokeKind.Paint, 10, 14, 2, null, StitchShape.Quarter); ed.Extend(30, 14); ed.End();
+        ed.AddLine(new BackStitch(10, 20, 40, 60, 3)); ed.AddLine(new BackStitch(90, 30, 120, 30, 3));   // läuft über den Seitenrand
+        ed.Begin(StrokeKind.Mark, 0, 0); ed.Extend(119, 0); ed.End();
+
+        var o = new PrintOptions("Blumenwiese am Morgen", true, 3.3, 14, 2, false);
+        var print = new PatternPrint(p.Clone(), o);
+        Assert.Equal((50, 70), (print.Columns, print.Rows));
+        int charts = 3 * ((p.Height + 69) / 70), lists = (p.Colors.Count + 33) / 34;
+        Assert.Equal(1 + lists + charts, print.PageCount);
+        using var pdf = new MemoryStream();
+        var sw = Stopwatch.StartNew();
+        print.WritePdf(pdf);
+        log.WriteLine($"PDF: {print.PageCount} Seiten, {pdf.Length / 1024} KB, {sw.ElapsedMilliseconds} ms");
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf.ToArray(), 0, 4));
+        Assert.Equal(1, new PatternPrint(p, o with { ListOnly = true }).PageCount - (lists - 1));
+
+        if (Environment.GetEnvironmentVariable("STICHIT_BILDER") is not { Length: > 0 } dir) return;
+        File.WriteAllBytes(Path.Combine(dir, "probe.pdf"), pdf.ToArray());
+        void Page(PatternPrint pr, int n, string name)
+        {
+            using var bmp = new SKBitmap(1190, 1684);
+            using (var c = new SKCanvas(bmp)) { c.Clear(SKColors.White); c.Scale(2); pr.Draw(c, n); }
+            using var data = bmp.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), data.ToArray());
+        }
+        Page(print, 0, "pdf-1-übersicht"); Page(print, 1, "pdf-2-garnliste"); Page(print, 1 + lists, "pdf-3-muster");
+        Page(new PatternPrint(p, o with { Color = false }), 1 + lists, "pdf-4-schwarzweiß");
+    }
 
     [Fact]
     public async Task Arbeitsstand_der_Version_0_2_0_lässt_sich_noch_öffnen()

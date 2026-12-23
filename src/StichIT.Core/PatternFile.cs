@@ -8,6 +8,14 @@ namespace StichIT.Core;
 public static class PatternFile
 {
     public const string Extension = ".stichit";
+    /// <summary>Name ohne Endung; auch eine doppelte (Fehler bis 0.4.0) fällt weg.</summary>
+    public static string BaseName(string fileName)
+    {
+        string name = Path.GetFileNameWithoutExtension(fileName);
+        while (name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) name = name[..^Extension.Length];
+        return name.Trim() is { Length: > 0 } n ? n : "Muster";
+    }
+
     // 1: Muster; 2: dazu der Fortschritt; 3: dazu das Foto; 4: Teil- und Rückstiche. Geschrieben wird die kleinste passende,
     // damit ältere Versionen möglichst viele Dateien lesen.
     private const int CurrentVersion = 4;

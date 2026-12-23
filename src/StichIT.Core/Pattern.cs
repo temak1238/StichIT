@@ -67,6 +67,15 @@ public sealed class Pattern
         return n;
     }
 
+    /// <summary>Unabhängige Kopie, z. B. zum Drucken im Hintergrund.</summary>
+    public Pattern Clone()
+    {
+        var p = new Pattern(Width, Height, (byte[])Cells.Clone(), Colors) { Source = Source };
+        Done.CopyTo(p.Done, 0);
+        p.PartStitches.UnionWith(PartStitches); p.BackStitches.AddRange(BackStitches);
+        return p;
+    }
+
     /// <summary>Kantenlänge in cm auf Aida mit der angegebenen Zahl Stiche je Zoll (14 = 5,5 Stiche/cm).</summary>
     public static double SizeCm(int stitches, double count) => stitches / count * 2.54;
 }

@@ -76,13 +76,57 @@ public sealed class PatternScene
         return SKImage.FromBitmap(bmp);
     }
 
-    /// <summary>Überzug für abgehakte Kästchen: blassgrün, die Garnfarbe schimmert noch durch.</summary>
-    public static SKImage DoneOverlay(Pattern p)
+    /// <summary>Abgehakte Kästchen als Maske, ein Bildpunkt je Kästchen.</summary>
+    public static SKImage DoneMask(Pattern p)
     {
-        using var bmp = new SKBitmap(new SKImageInfo(p.Width, p.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        using var bmp = new SKBitmap(new SKImageInfo(p.Width, p.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
         var px = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bmp.GetPixelSpan());
-        for (int i = 0; i < px.Length; i++) px[i] = p.Done[i] ? 0xD8C8ECC4u : 0;   // ABGR
+        for (int i = 0; i < px.Length; i++) px[i] = p.Done[i] ? 0xFFFFFFFFu : 0;
         return SKImage.FromBitmap(bmp);
+    }
+
+    private static readonly SKImage CheckTile = Tile(64, c =>
+    {
+        using var path = new SKPath();
+        path.MoveTo(17, 34); path.LineTo(28, 46); path.LineTo(48, 19);
+        using var pen = new SKPaint { IsStroke = true, IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+        pen.Color = SKColors.White; pen.StrokeWidth = 15; c.DrawPath(path, pen);
+        pen.Color = new SKColor(0x12, 0x6B, 0x2E); pen.StrokeWidth = 8; c.DrawPath(path, pen);
+    });
+    private static readonly SKImage HatchTile = Tile(8, c =>
+    {
+        using var pen = new SKPaint { IsStroke = true, IsAntialias = true, StrokeWidth = 1.6f, Color = new SKColor(0x20, 0x26, 0x2E, 190) };
+        for (int i = -8; i <= 8; i += 8) c.DrawLine(i - 2, 10, i + 10, -2, pen);
+    });
+
+    private static SKImage Tile(int size, Action<SKCanvas> draw)
+    {
+        using var bmp = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var c = new SKCanvas(bmp)) { c.Clear(SKColors.Transparent); draw(c); }
+        return SKImage.FromBitmap(bmp);
+    }
+
+    /// <summary>Abgehaktes auf jeder Garnfarbe erkennbar: heller Grund, darauf Häkchen, klein gezoomt eine Schraffur.</summary>
+    private static void DrawDone(SKCanvas canvas, SKPaint paint, SKImage mask, SKRect area, float width, float height, float scale)
+    {
+        var visible = SKRect.Intersect(area, new SKRect(0, 0, width, height));
+        if (visible.IsEmpty) return;
+        int saved = canvas.SaveLayer(visible, null);
+        paint.Color = new SKColor(0xF2, 0xF4, 0xF6, 205);
+        canvas.DrawRect(visible, paint);
+        bool checks = scale >= 11;
+        var place = checks ? SKMatrix.CreateScaleTranslation(scale / 64, scale / 64, area.Left, area.Top) : SKMatrix.CreateTranslation(area.Left, area.Top);
+        using (var shader = (checks ? CheckTile : HatchTile).ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat, Soft, place))
+        {
+            paint.Color = SKColors.Black;
+            paint.Shader = shader;
+            canvas.DrawRect(visible, paint);
+            paint.Shader = null;
+        }
+        paint.BlendMode = SKBlendMode.DstIn;
+        canvas.DrawImage(mask, area, scale < 1 ? Soft : Sharp, paint);
+        paint.BlendMode = SKBlendMode.SrcOver;
+        canvas.RestoreToCount(saved);
     }
 
     private static SKImage Atlas(Pattern p)
@@ -131,7 +175,7 @@ public sealed class PatternScene
                         canvas.DrawAtlas(_atlas, b.Sprites, b.Places, b.Colors, SKBlendMode.Modulate, Soft, paint);
             canvas.RestoreToCount(saved);
         }
-        if (done != null) canvas.DrawImage(done, area, Sharp, paint);
+        if (done != null) DrawDone(canvas, paint, done, area, width, height, scale);
         layer?.DrawParts(canvas, width, height, scale, ox, oy);
         DrawGrid(canvas, paint, area, scale, ox, oy, x0, x1, y0, y1);
         layer?.DrawLines(canvas, width, height, scale, ox, oy, preview);

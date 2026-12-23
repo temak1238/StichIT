@@ -125,6 +125,7 @@ public partial class MainView : UserControl
         MenuButton.Flyout!.Closed += (_, _) => MenuClosed();
         ActualThemeVariantChanged += (_, _) => ShowTheme();
         ShowTheme();
+        InitUpdate();
         // Nach der Wahl im Menü schließt es sich
         foreach (var b in new[] { OpenImage, OpenPattern, Save, SaveAs, Print, ToggleSide, ResetProgress }) b.Click += (_, _) => MenuButton.Flyout?.Hide();
         _stateDelay.Tick += (_, _) => SaveState();

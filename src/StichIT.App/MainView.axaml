@@ -51,6 +51,10 @@
                 <ListBoxItem Content="Automatisch" /><ListBoxItem Content="Hell" /><ListBoxItem Content="Dunkel" />
               </ListBox>
               <local:NumberSlider x:Name="ScaleInput" Label="Größe der Bedienung in %" Minimum="60" Maximum="130" SliderMaximum="130" Value="100" Margin="14,10,8,0" />
+              <Button x:Name="UpdateSearch" Classes="menu" IsVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="update" /><TextBlock Text="Nach Updates suchen" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <TextBlock x:Name="VersionText" Classes="dim" Margin="14,4,0,4" />
                 </StackPanel>
                 </ScrollViewer>
                 </LayoutTransformControl>
@@ -257,6 +261,25 @@
             <Button x:Name="AskCancel" Content="Abbrechen" MinWidth="120" />
           </StackPanel>
         </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Neue Version -->
+    <Border x:Name="UpdatePanel" Grid.RowSpan="2" Classes="shade" IsVisible="False" ZIndex="1">
+      <Border Classes="dialog" Width="500" Margin="0,20" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
+          <TextBlock x:Name="UpdateTitle" FontSize="18" FontWeight="Bold" />
+          <ScrollViewer Grid.Row="1" MaxHeight="280" Margin="0,12">
+            <TextBlock x:Name="UpdateNotes" FontSize="15" TextWrapping="Wrap" Margin="0,0,14,0" />
+          </ScrollViewer>
+          <TextBlock x:Name="UpdateHint" Grid.Row="2" Classes="dim" />
+          <ProgressBar x:Name="UpdateBar" Grid.Row="3" Minimum="0" Maximum="1" Height="8" MinWidth="0" CornerRadius="4" Margin="0,12,0,0" IsVisible="False" />
+          <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="UpdateStart" Content="Jetzt aktualisieren" Classes="accent" Padding="16,0" />
+            <Button x:Name="UpdateLater" Content="Später" MinWidth="110" />
+            <Button x:Name="UpdateSkip" Content="Überspringen" MinWidth="110" />
+          </StackPanel>
+        </Grid>
       </Border>
     </Border>
 

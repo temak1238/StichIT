@@ -20,12 +20,12 @@ Drei Schritte: **Foto** (zuschneiden, Größe, Farben), **Muster** (bearbeiten) 
 
 Geplant ist der Austausch per OXS, siehe [docs/Konzept.md](docs/Konzept.md).
 
-Alles läuft auf dem Gerät. Die App braucht kein Internet und keine Berechtigungen.
+Alles läuft auf dem Gerät. Die Tablet-App braucht kein Internet und keine Berechtigungen. Das Windows-Programm fragt beim Start nur bei GitHub nach, ob es eine neue Version gibt.
 
 ## Installieren
 **Android-Tablet (Android 8 oder neuer), mit automatischen Updates:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ und als Quelle `https://github.com/temak1238/StichIT` eintragen. Obtainium holt die APK aus dem neuesten Release und meldet neue Versionen. Wer die Vorabversion 0.1.0 installiert hat, muss sie einmal deinstallieren; gespeicherte Muster bleiben erhalten.
 
-**Windows:** `StichIT-<Version>-win-x64.zip` aus den [Releases](https://github.com/temak1238/StichIT/releases/latest) entpacken und `StichIT.exe` starten. Das Programm ist nicht signiert, Windows fragt deshalb beim ersten Start nach.
+**Windows:** `StichIT-<Version>-win-x64.zip` aus den [Releases](https://github.com/temak1238/StichIT/releases/latest) entpacken und `StichIT.exe` starten. Das Programm ist nicht signiert, Windows fragt deshalb beim ersten Start nach. Neue Versionen (ab 0.7.2) meldet StichIT selbst und spielt sie auf Wunsch ein; von Hand geht es über ☰ → „Nach Updates suchen“.
 
 ## Bauen
 .NET 10 SDK, für das Tablet zusätzlich der Workload `android` und das Android SDK.

@@ -27,9 +27,9 @@ public class ViewTests(ITestOutputHelper log)
     private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
 
     // Func<Task<T>> statt Func<Task>: sonst wartet Dispatch nicht auf das Ende und verschluckt Fehler
-    private static Task Run(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, CancellationToken.None);
+    internal static Task Run(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, CancellationToken.None);
 
-    private static byte[] TestImage()
+    internal static byte[] TestImage()
     {
         if (Environment.GetEnvironmentVariable("STICHIT_TESTBILD") is { Length: > 0 } path) return File.ReadAllBytes(path);
         using var bmp = new SKBitmap(600, 400);
@@ -47,7 +47,7 @@ public class ViewTests(ITestOutputHelper log)
 
     private static void Go(MainView main, Step step) => main.FindControl<RadioButton>("Step" + step)!.IsChecked = true;
 
-    private static void Shot(Window w, string name)
+    internal static void Shot(Window w, string name)
     {
         var frame = w.CaptureRenderedFrame();
         Assert.NotNull(frame);

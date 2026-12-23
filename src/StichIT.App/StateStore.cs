@@ -41,6 +41,13 @@ public sealed class StateStore(string folder)
         set => WriteSetting("groesse.txt", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Version, die nicht mehr von selbst angeboten wird.</summary>
+    public string? SkippedUpdate
+    {
+        get => ReadSetting("update.txt");
+        set => WriteSetting("update.txt", value ?? "");
+    }
+
     private string? ReadSetting(string file)
     {
         try { return File.ReadAllText(Path.Combine(folder, file)).Trim(); }

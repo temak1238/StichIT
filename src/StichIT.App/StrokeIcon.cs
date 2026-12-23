@@ -31,6 +31,7 @@ public sealed class StrokeIcon : Control
         ["save"] = "M5 4H16L20 8V20H4V5A1 1 0 0 1 5 4ZM8 4V9H15V4M8 20V14H16V20",
         ["pdf"] = "M6 3H14L19 8V21H6ZM14 3V8H19M9 13H16M9 17H16",
         ["side"] = "M4 5H20V19H4ZM10 5V19",
+        ["update"] = "M12 4V15M7.5 10.5L12 15L16.5 10.5M5 20H19",
         ["clear"] = "M6 6L18 18M18 6L6 18",
     }.ToDictionary(k => k.Key, k => (Geometry)Geometry.Parse(k.Value));
 

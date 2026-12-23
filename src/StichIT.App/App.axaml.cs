@@ -26,7 +26,15 @@ public partial class App : Application
             var view = new MainView(StateStore.ForApp());
             desktop.MainWindow = new Window { Title = "StichIT", Width = 1200, Height = 760, MinWidth = 860, MinHeight = 560, Content = view };
             view.Start(desktop.Args is [var file, ..] ? file : null);
-            desktop.MainWindow.Closing += (_, _) => view.SaveState();
+            // Mitten im Update zu enden, ließe ein halb ersetztes Programm zurück
+            desktop.MainWindow.Closing += (_, e) => { if (view.Installing) e.Cancel = true; else view.SaveState(); };
+            if (Updater.ForApp() is { } updater)
+            {
+                updater.CleanUp();
+                view.UseUpdater(updater);
+                view.RestartRequested += () => { updater.StartNew(); desktop.Shutdown(); };
+                desktop.MainWindow.Opened += async (_, _) => { await Task.Delay(1500); await view.SearchUpdateAsync(false); };
+            }
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activity)
             activity.MainViewFactory = () => Mobile();

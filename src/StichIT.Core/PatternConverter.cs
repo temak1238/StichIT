@@ -6,19 +6,28 @@ public sealed record RgbaImage(int Width, int Height, byte[] Pixels);
 /// <param name="Width">Breite in Stichen; die Höhe folgt dem Seitenverhältnis.</param>
 /// <param name="Colors">Höchstzahl der Garnfarben.</param>
 /// <param name="Smooth">Einzelne abweichende Stiche an die Umgebung angleichen.</param>
-public sealed record ConvertOptions(int Width, int Colors, bool Smooth = true);
+/// <param name="Adjust">Zuschnitt und Tonwerte; null = Foto wie es ist.</param>
+public sealed record ConvertOptions(int Width, int Colors, bool Smooth = true, PhotoAdjust? Adjust = null);
 
 /// <summary>Bild → Stickmuster: verkleinern, passende DMC-Farben wählen, zuordnen, einzelne Stiche glätten.</summary>
 public static class PatternConverter
 {
-    public static int HeightFor(RgbaImage img, int width) => Math.Max(1, (int)Math.Round((double)width * img.Height / img.Width));
+    public static int HeightFor(RgbaImage img, int width, PhotoAdjust? adjust = null)
+    {
+        var (_, _, w, h) = (adjust ?? new()).Crop(img.Width, img.Height);
+        return Math.Max(1, (int)Math.Round((double)width * h / w));
+    }
 
     /// <summary>Größte erlaubte Breite, damit auch die Höhe ins Muster passt.</summary>
-    public static int MaxWidth(RgbaImage img) =>
-        Math.Clamp((int)((double)Pattern.MaxSize * img.Width / img.Height), 1, Pattern.MaxSize);
+    public static int MaxWidth(RgbaImage img, PhotoAdjust? adjust = null)
+    {
+        var (_, _, w, h) = (adjust ?? new()).Crop(img.Width, img.Height);
+        return Math.Clamp((int)((double)Pattern.MaxSize * w / h), 1, Pattern.MaxSize);
+    }
 
     public static Pattern Convert(RgbaImage img, ConvertOptions o, CancellationToken ct = default)
     {
+        if (o.Adjust != null) img = o.Adjust.Apply(img);
         int w = Math.Clamp(o.Width, 1, MaxWidth(img)), h = Math.Min(Pattern.MaxSize, HeightFor(img, w));
         int k = Math.Clamp(o.Colors, 1, Pattern.MaxColors);
         var (lab, filled) = Shrink(img, w, h, ct);

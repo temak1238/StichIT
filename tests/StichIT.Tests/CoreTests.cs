@@ -407,4 +407,49 @@ public class CoreTests
         Assert.Equal(("666", 0, 1, 1, 1), (red.Color.Thread.Id, red.Crosses, red.Parts, red.Lines, red.SkeinsToBuy));
         Assert.InRange(red.Meters, 0.06, 0.09);   // 10 Kästchen Rückstich und ein halber Kreuzstich
     }
+
+    [Fact]
+    public void Zuschnitt_nimmt_genau_den_Ausschnitt()
+    {
+        var img = Image(100, 50, (x, y) => x < 50 ? Dmc_("666") : y < 25 ? Dmc_("310") : Dmc_("BLANC"));
+        var a = new PhotoAdjust(0.5, 0, 0.5, 0.5);
+        Assert.Equal((50, 0, 50, 25), a.Crop(100, 50));
+        var p = PatternConverter.Convert(img, new ConvertOptions(40, 5, true, a));
+        Assert.Equal((40, 20), (p.Width, p.Height));
+        Assert.Equal("310", Assert.Single(p.Colors).Thread.Id);
+        Assert.Equal((20, 499), (PatternConverter.HeightFor(img, 40, a), PatternConverter.MaxWidth(img, new PhotoAdjust(0, 0, 0.25, 1))));
+        // Unsinnige Werte aus einer Datei führen nie aus dem Bild heraus
+        foreach (var bad in new PhotoAdjust[] { new(-3, 5, 9, 0), new(1, 1, 1, 1), new(0.999, 0, 0, -2) })
+        {
+            var (x, y, w, h) = bad.Crop(100, 50);
+            Assert.True(x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= 100 && y + h <= 50);
+        }
+    }
+
+    [Fact]
+    public void Tonwerte_sind_neutral_bei_null_und_steigen_sonst_gleichmäßig()
+    {
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)i), new PhotoAdjust().ToneTable());
+        foreach (int b in new[] { -100, -40, 0, 40, 100 })
+            foreach (int c in new[] { -100, -40, 0, 40, 100 })
+            {
+                var t = new PhotoAdjust(Brightness: b, Contrast: c).ToneTable();
+                for (int i = 1; i < 256; i++) Assert.True(t[i] >= t[i - 1]);
+            }
+        Assert.True(new PhotoAdjust(Brightness: 40).ToneTable()[128] > 150);
+        Assert.True(new PhotoAdjust(Brightness: -40).ToneTable()[128] < 100);
+        var strong = new PhotoAdjust(Contrast: 50).ToneTable();
+        Assert.True(strong[64] < 40 && strong[192] > 215);
+    }
+
+    [Fact]
+    public void Zuschnitt_steht_in_der_Datei()
+    {
+        var p = Editor("01", 2).Pattern;
+        var o = new ConvertOptions(120, 33, true, new PhotoAdjust(0.1, 0.2, 0.5, 0.6, 15, -20));
+        p.Source = new PatternSource([1], o, false);
+        using var mem = new MemoryStream();
+        PatternFile.Save(p, mem); mem.Position = 0;
+        Assert.Equal(o, PatternFile.Load(mem).Source!.Options);
+    }
 }

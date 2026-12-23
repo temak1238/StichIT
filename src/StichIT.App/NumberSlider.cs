@@ -23,7 +23,6 @@ public sealed class NumberSlider : UserControl
 
     public NumberSlider()
     {
-        TextInputOptions.SetContentType(_field, TextInputContentType.Digits);
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         Grid.SetColumn(_field, 1);
         head.Children.AddRange([_label, _field]);
@@ -35,7 +34,13 @@ public sealed class NumberSlider : UserControl
     }
 
     public string Label { get => _label.Text ?? ""; set => _label.Text = value; }
-    public int Minimum { get => _min; set { _min = value; Update(); } }
+    public int Minimum { get => _min; set
+        {
+            _min = value;
+            // Die reine Zifferntastatur auf Android hat kein Minus
+            TextInputOptions.SetContentType(_field, value < 0 ? TextInputContentType.Number : TextInputContentType.Digits);
+            Update();
+        } }
     /// <summary>Größter Wert im Zahlenfeld.</summary>
     public int Maximum { get => _max; set { _max = value; _value = Math.Clamp(_value, _min, _max); Update(); } }
     /// <summary>Rechtes Ende des Reglers.</summary>

@@ -16,9 +16,9 @@ public static class PatternFile
         return name.Trim() is { Length: > 0 } n ? n : "Muster";
     }
 
-    // 1: Muster; 2: dazu der Fortschritt; 3: dazu das Foto; 4: Teil- und Rückstiche. Geschrieben wird die kleinste passende,
+    // 1: Muster; 2: dazu der Fortschritt; 3: dazu das Foto; 4: Teil- und Rückstiche; 5: Foto mit Zuschnitt oder Tonwerten. Geschrieben wird die kleinste passende,
     // damit ältere Versionen möglichst viele Dateien lesen.
-    private const int CurrentVersion = 4;
+    private const int CurrentVersion = 5;
     private const long MaxJson = 64 * 1024 * 1024;
 
     public static void Save(Pattern p, Stream target)
@@ -28,7 +28,7 @@ public static class PatternFile
         Array.Fill(map, Pattern.Empty);
         byte next = 0;
         for (int i = 0; i < p.Colors.Count; i++) if (!p.Colors[i].Hidden) map[i] = next++;
-        var dto = new FileDto(p.PartStitches.Count + p.BackStitches.Count > 0 ? 4 : p.Source != null ? 3 : p.Done.Contains(true) ? 2 : 1, p.Width, p.Height,
+        var dto = new FileDto(p.Source?.Options.Adjust != null ? 5 : p.PartStitches.Count + p.BackStitches.Count > 0 ? 4 : p.Source != null ? 3 : p.Done.Contains(true) ? 2 : 1, p.Width, p.Height,
             p.Colors.Where(c => !c.Hidden).Select(c => new ColorDto(c.Thread.Id, c.Symbol.ToString())).ToArray(),
             Array.ConvertAll(p.Cells, c => map[c]),
             p.PartStitches.Select(s => s with { Color = map[s.Color] }).ToArray(), p.BackStitches.Select(s => s with { Color = map[s.Color] }).ToArray(), PackDone(p), p.Source);

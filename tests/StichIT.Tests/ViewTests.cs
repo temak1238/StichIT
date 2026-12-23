@@ -518,6 +518,91 @@ public class ViewTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void Foto_Ansicht_zeigt_dieselben_Farben_wie_die_Umwandlung_sieht()
+    {
+        var (img, photo) = ImageLoader.Load(new MemoryStream(TestImage()));
+        var a = new PhotoAdjust(0.2, 0.1, 0.5, 0.6, 25, 30);
+        var expected = a.Apply(img);
+        using var bmp = SKBitmap.FromImage(ImageLoader.Adjusted(photo, a));
+        Assert.Equal((expected.Width, expected.Height), (bmp.Width, bmp.Height));
+        for (int i = 0; i < 500; i++)
+        {
+            int x = i * 7919 % bmp.Width, y = i * 104729 % bmp.Height, at = (y * bmp.Width + x) * 4;
+            var c = bmp.GetPixel(x, y);
+            Assert.InRange(Math.Abs(c.Red - expected.Pixels[at]) + Math.Abs(c.Green - expected.Pixels[at + 1]) + Math.Abs(c.Blue - expected.Pixels[at + 2]), 0, 6);
+        }
+    }
+
+    [Fact]
+    public Task Foto_anpassen_zuschneiden_und_wieder_öffnen() => Run(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;
+        try
+        {
+            var main = new MainView(new StateStore(dir));
+            var win = new Window { Width = 1280, Height = 800, Content = main };
+            win.Show();
+            await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+            T Get<T>(string name) where T : Control => main.FindControl<T>(name)!;
+            void Click(string name) => Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            async Task Wait(Pattern old)
+            {
+                var sw = Stopwatch.StartNew();
+                while ((main.IsBusy || main.Current == old) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
+                Assert.NotSame(old, main.Current);
+            }
+            var before = main.Current!;
+            Click("AdjustPhoto");
+            var crop = Get<CropView>("Crop");
+            win.CaptureRenderedFrame();
+            Point At(double x, double y) => crop.TranslatePoint(new Point(crop.PhotoArea.X + x * crop.PhotoArea.Width, crop.PhotoArea.Y + y * crop.PhotoArea.Height), win)!.Value;
+            void Drag(Point a, Point b) { win.MouseDown(a, MouseButton.Left); win.MouseMove(b); win.MouseUp(b, MouseButton.Left); }
+            Drag(At(0, 0), At(0.2, 0.1));
+            Drag(At(1, 1), At(0.8, 0.6));
+            var a = crop.Adjust;
+            Assert.Equal((0.2, 0.1, 0.6, 0.5), (Math.Round(a.X, 2), Math.Round(a.Y, 2), Math.Round(a.Width, 2), Math.Round(a.Height, 2)));
+            Drag(At(0.5, 0.35), At(0.9, 0.35));   // verschieben stößt am Rand an, die Größe bleibt
+            Assert.Equal((0.4, 0.6), (Math.Round(crop.Adjust.X, 2), Math.Round(crop.Adjust.Width, 2)));
+            Drag(At(0.7, 0.1), At(0.7, 2));       // Kante über die andere hinweg: ein kleiner Rest bleibt
+            Assert.True(crop.Adjust.Height >= 0.049);
+            crop.Adjust = a;
+            Get<NumberSlider>("BrightnessInput").Value = 20; Get<NumberSlider>("ContrastInput").Value = 25;
+            Shot(win, "18-foto-anpassen");
+            Click("AdjustApply");
+            await Wait(before);
+            var p = main.Current!;
+            Assert.Equal((20, 25), (p.Source!.Options.Adjust!.Brightness, p.Source.Options.Adjust.Contrast));
+            Assert.NotEqual(before.Height, p.Height);
+            Shot(win, "19-nach-anpassen");
+            Get<ComboBox>("ModeBox").SelectedIndex = 3;
+            Shot(win, "20-foto-ansicht");
+            Get<ComboBox>("ModeBox").SelectedIndex = 2;
+
+            // Abbrechen ändert nichts
+            Click("AdjustPhoto");
+            Assert.Equal(20, Get<NumberSlider>("BrightnessInput").Value);
+            Click("AdjustReset");
+            Assert.True(crop.Adjust.IsNeutral);
+            Click("AdjustCancel");
+            Assert.Same(p, main.Current);
+
+            // Nach dem Neustart geht es mit denselben Einstellungen weiter
+            main.SaveState();
+            win.Close();
+            var again = new MainView(new StateStore(dir));
+            var win2 = new Window { Width = 800, Height = 1280, Content = again };
+            win2.Show();
+            await again.RestoreAsync();
+            Assert.Equal(p.Cells, again.Current!.Cells);
+            again.FindControl<Button>("AdjustPhoto")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(p.Source.Options.Adjust, again.FindControl<CropView>("Crop")!.Adjust);
+            Shot(win2, "21-anpassen-hochkant");
+            win2.Close();
+        }
+        finally { Directory.Delete(dir, true); }
+    });
+
+    [Fact]
     public async Task Arbeitsstand_der_Version_0_2_0_lässt_sich_noch_öffnen()
     {
         var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;

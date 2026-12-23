@@ -37,7 +37,9 @@ public partial class MainView : UserControl
     private static readonly double[] FabricCounts = [11, 14, 16, 18, 20];
 
     private RgbaImage? _image;
-    private SKImage? _photo;
+    /// <summary>Ganzes Foto und die zugeschnittene Fassung zum aktuellen Muster.</summary>
+    private SKImage? _photo, _photoShown;
+    private PhotoAdjust? _adjust;
     private byte[]? _packedPhoto;
     private Pattern? _pattern;
     private PatternEditor? _editor;
@@ -129,6 +131,14 @@ public partial class MainView : UserControl
         PrintStart.Click += async (_, _) => await PrintAsync();
         PrintContent.SelectionChanged += (_, _) => UpdatePrintInfo();
         PrintSize.SelectionChanged += (_, _) => UpdatePrintInfo();
+
+        AdjustPhoto.Click += (_, _) => OpenAdjust();
+        AdjustApply.Click += async (_, _) => await ApplyAdjustAsync();
+        AdjustReset.Click += (_, _) => ShowAdjust(new PhotoAdjust());
+        AdjustCancel.Click += (_, _) => CloseAdjust();
+        BrightnessInput.ValueChanged += v => Crop.Adjust = Crop.Adjust with { Brightness = v };
+        ContrastInput.ValueChanged += v => Crop.Adjust = Crop.Adjust with { Contrast = v };
+        Crop.CropChanged += UpdateAdjustInfo;
 
         AddThread.Click += async (_, _) => await AddThreadAsync();
         ReplaceThread.Click += async (_, _) => await ReplaceThreadAsync();
@@ -279,27 +289,66 @@ public partial class MainView : UserControl
 
     private void UpdateTexts()
     {
-        HeightText.Text = _image != null ? $"Höhe: {PatternConverter.HeightFor(_image, WidthInput.Value)} Stiche" : "";
+        HeightText.Text = _image != null ? $"Höhe: {PatternConverter.HeightFor(_image, WidthInput.Value, _adjust)} Stiche" : "";
         double count = FabricCounts[Math.Max(0, Fabric.SelectedIndex)];
         SizeText.Text = _pattern == null ? "" :
             $"Gestickt {Pattern.SizeCm(_pattern.Width, count).ToString("0.0", De)} × {Pattern.SizeCm(_pattern.Height, count).ToString("0.0", De)} cm";
+    }
+
+    // ------------------------------------------------------------------ Foto anpassen
+
+    private void OpenAdjust()
+    {
+        if (_photo == null || Locked) return;
+        Crop.Show(ImageLoader.Preview(_photo, 1600), _adjust ?? new());
+        ShowAdjust(_adjust ?? new());
+        AdjustPanel.IsVisible = true;
+    }
+
+    private void ShowAdjust(PhotoAdjust a)
+    {
+        Crop.Adjust = a;
+        BrightnessInput.Value = a.Brightness; ContrastInput.Value = a.Contrast;
+        UpdateAdjustInfo();
+    }
+
+    private void UpdateAdjustInfo()
+    {
+        if (_image == null) return;
+        var (_, _, w, h) = Crop.Adjust.Crop(_image.Width, _image.Height);
+        int width = Math.Min(WidthInput.Value, PatternConverter.MaxWidth(_image, Crop.Adjust));
+        AdjustInfo.Text = $"Ausschnitt an den Punkten ziehen oder als Ganzes verschieben. {w} × {h} Bildpunkte, ergibt {width} × {PatternConverter.HeightFor(_image, width, Crop.Adjust)} Stiche.";
+    }
+
+    private void CloseAdjust() { AdjustPanel.IsVisible = false; Crop.Show(null, new()); }
+
+    private async Task ApplyAdjustAsync()
+    {
+        var a = Crop.Adjust;
+        CloseAdjust();
+        if (_image == null || Locked) return;
+        _adjust = a.IsNeutral ? null : a;
+        FitOptions();
+        UpdateTexts();
+        await ConvertAsync();
     }
 
     private void CancelConversion() { _delay.Stop(); _running?.Cancel(); _running = null; }
 
     private async Task ConvertAsync()
     {
-        if (_image is not { } img || _packedPhoto is not { } packed) return;
+        if (_image is not { } img || _packedPhoto is not { } packed || _photo is not { } photo) return;
         CancelConversion();
         var cts = _running = new CancellationTokenSource();
-        var options = new ConvertOptions(WidthInput.Value, ColorsInput.Value, Smooth.IsChecked == true);
+        var options = new ConvertOptions(WidthInput.Value, ColorsInput.Value, Smooth.IsChecked == true, _adjust);
         Busy.IsVisible = true;
         try
         {
-            var p = await Task.Run(() => PatternConverter.Convert(img, options, cts.Token), cts.Token);
+            var (p, shown) = await Task.Run(() => (PatternConverter.Convert(img, options, cts.Token), ImageLoader.Adjusted(photo, options.Adjust)), cts.Token);
             // Wurde inzwischen etwas geändert, bleibt das bisherige Muster
             if (cts.IsCancellationRequested || Locked) return;
             p.Source = new PatternSource(packed, options, false);
+            _photoShown = shown;
             Show(p);
         }
         catch (OperationCanceledException) { }
@@ -381,7 +430,7 @@ public partial class MainView : UserControl
                     return (px, img, ImageLoader.Pack(px, img));
                 });
                 CancelConversion();
-                (_image, _photo, _packedPhoto) = (pixels, photo, packed);
+                (_image, _photo, _photoShown, _packedPhoto, _adjust) = (pixels, photo, photo, packed, null);
                 Remember(name);
                 Release();
                 SetOptions(null);
@@ -394,12 +443,17 @@ public partial class MainView : UserControl
     /// <summary>Foto und Einstellungen eines geöffneten Musters übernehmen. Ein defektes Foto verhindert das Öffnen nicht.</summary>
     private async Task UsePhotoAsync(PatternSource? source)
     {
-        (_image, _photo, _packedPhoto) = (null, null, null);
+        (_image, _photo, _photoShown, _packedPhoto, _adjust) = (null, null, null, null, null);
         _editedBefore = source?.Edited ?? false;
         if (source == null) return;
         try
         {
-            (_image, _photo) = await Task.Run(() => ImageLoader.Load(new MemoryStream(source.Photo)));
+            (_image, _photo, _photoShown) = await Task.Run(() =>
+            {
+                var (px, img) = ImageLoader.Load(new MemoryStream(source.Photo));
+                return (px, img, ImageLoader.Adjusted(img, source.Options.Adjust));
+            });
+            _adjust = source.Options.Adjust;
             _packedPhoto = source.Photo;
             SetOptions(source.Options);
         }
@@ -412,12 +466,15 @@ public partial class MainView : UserControl
         _syncing = true;
         try
         {
-            WidthInput.Maximum = Math.Max(WidthInput.Minimum, PatternConverter.MaxWidth(_image!));
+            FitOptions();
             if (o == null) return;
             WidthInput.Value = o.Width; ColorsInput.Value = o.Colors; Smooth.IsChecked = o.Smooth;
         }
         finally { _syncing = false; }
     }
+
+    /// <summary>Größte Breite richtet sich nach dem Seitenverhältnis des Ausschnitts.</summary>
+    private void FitOptions() => WidthInput.Maximum = Math.Max(WidthInput.Minimum, PatternConverter.MaxWidth(_image!, _adjust));
 
     private void Show(Pattern p)
     {
@@ -430,7 +487,7 @@ public partial class MainView : UserControl
         _markSlot = _paintSlot = -1; _rowsVersion = -1;
         Options.IsEnabled = ModePhoto.IsEnabled = _image != null;
         if (_image == null && ModeBox.SelectedIndex == (int)ViewMode.Photo) ModeBox.SelectedIndex = (int)ViewMode.Both;
-        View.Show(p, _editor, _photo);
+        View.Show(p, _editor, _photoShown);
         UpdateEditor();
         UseTool(View.Tool);
         UpdateTexts();

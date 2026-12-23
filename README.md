@@ -4,6 +4,7 @@ Macht aus Bildern Stickmuster für Kreuzstich mit DMC-Garnen, für Windows und A
 
 ## Was schon geht
 - Foto öffnen und in ein Muster umwandeln: Größe (bis 999 Stiche) und Zahl der Farben (bis 60) per Regler oder Zahl, einzelne verstreute Stiche werden geglättet
+- Foto vorher zuschneiden, Helligkeit und Kontrast einstellen, mit Sofortvorschau
 - passende DMC-Mouliné-Garne aus 482 einfarbigen Tönen, Garnliste mit Stichzahlen
 - fertige Größe in cm je nach Stoff
 - Ansicht mit Farben, Symbolen oder beidem, Zehnerraster und Linealen, Vergleich mit dem Foto
@@ -15,7 +16,7 @@ Macht aus Bildern Stickmuster für Kreuzstich mit DMC-Garnen, für Windows und A
 - der Arbeitsstand wird laufend gesichert und beim nächsten Start geöffnet
 - Muster samt Fortschritt, Foto und Einstellungen als `.stichit`-Datei speichern und auf dem anderen Gerät öffnen
 
-Geplant sind Bildvorbereitung und Austausch per OXS, siehe [docs/Konzept.md](docs/Konzept.md).
+Geplant ist der Austausch per OXS, siehe [docs/Konzept.md](docs/Konzept.md).
 
 Alles läuft auf dem Gerät. Die App braucht kein Internet und keine Berechtigungen.
 

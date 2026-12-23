@@ -18,6 +18,7 @@
           </Grid>
           <Button x:Name="Print" Content="PDF und Garnliste" IsEnabled="False" />
           <StackPanel x:Name="Options" Spacing="4" IsEnabled="False">
+            <Button x:Name="AdjustPhoto" Content="Foto anpassen" />
             <local:NumberSlider x:Name="WidthInput" Label="Breite in Stichen" Minimum="20" Maximum="999" SliderMaximum="400" Value="150" />
             <TextBlock x:Name="HeightText" Classes="dim" Margin="0,-6,0,6" />
             <local:NumberSlider x:Name="ColorsInput" Label="Höchstzahl Farben" Minimum="2" Maximum="60" SliderMaximum="60" Value="25" />
@@ -128,6 +129,27 @@
           </StackPanel>
         </StackPanel>
       </Border>
+    </Border>
+
+    <!-- Foto anpassen -->
+    <Border x:Name="AdjustPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#0F1115" IsVisible="False">
+      <Grid RowDefinitions="*,Auto">
+        <local:CropView x:Name="Crop" />
+        <Border Grid.Row="1" Background="#1A1F28" Padding="16,10">
+          <StackPanel MaxWidth="900" Spacing="6">
+            <TextBlock x:Name="AdjustInfo" Classes="dim" />
+            <Grid ColumnDefinitions="*,24,*">
+              <local:NumberSlider x:Name="BrightnessInput" Label="Helligkeit" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" />
+              <local:NumberSlider x:Name="ContrastInput" Grid.Column="2" Label="Kontrast" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" />
+            </Grid>
+            <Grid ColumnDefinitions="*,6,*,6,*">
+              <Button x:Name="AdjustApply" Content="Übernehmen" Classes="accent" />
+              <Button x:Name="AdjustReset" Grid.Column="2" Content="Zurücksetzen" />
+              <Button x:Name="AdjustCancel" Grid.Column="4" Content="Abbrechen" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
     </Border>
 
     <!-- PDF -->

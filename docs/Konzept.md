@@ -19,6 +19,8 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 - **Abgehakt** zeigt hellen Grund mit Häkchen, klein gezoomt eine Schraffur. Eine Farbe allein reicht nicht, sie fällt auf ähnlichen Garnen nicht auf (Test über alle Garne).
 - **Dateidialog:** Namen ohne Endung vorschlagen, Avalonia hängt `DefaultExtension` selbst an.
 
+- **Foto anpassen** ändert nie das gespeicherte Foto, sondern nur Ausschnitt und Tonwerte in den Einstellungen (Dateiversion 5). Vorschau und Umwandlung nutzen dieselbe Tabelle. Helligkeit ist eine Gammakurve, damit Lichter nicht zulaufen.
+
 ## Garnverbrauch
 Je Kreuzstich 4,83 Kästchenbreiten Faden (vorn zwei Diagonalen, hinten zwei gerade Stücke), halber Stich die Hälfte, Viertelstich 30 %, Rückstich das Dreifache seiner Länge mit einem Faden. Dazu 20 % Zuschlag. Ein Strang hat 8 m mit 6 Fäden.
 
@@ -32,7 +34,7 @@ Je Kreuzstich 4,83 Kästchenbreiten Faden (vorn zwei Diagonalen, hinten zwei ger
 | | Inhalt | Stand |
 |---|---|---|
 | 1 | Prototyp: Umwandlung, Zoom-Ansicht, Speichern | fertig, läuft auf dem Tablet |
-| 2 | Zuschnitt, Helligkeit/Kontrast, Vorschau neben dem Original | offen |
+| 2 | Zuschnitt, Helligkeit, Kontrast mit Vorschau am Foto | fertig |
 | 3 | Abhaken und Fortschritt | fertig (ganze Kreuzstiche) |
 | 4a | Bearbeiten: Malen, Radieren, Füllen, Pipette, Garn hinzufügen und ersetzen, Rückgängig | fertig |
 | 4b | Teil- und Rückstiche zeichnen, radieren und anzeigen | fertig |

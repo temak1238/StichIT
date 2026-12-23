@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using SkiaSharp;
 using StichIT.Core;
@@ -13,11 +14,13 @@ namespace StichIT.App;
 
 /// <summary>Zeile der Garnliste; die Stichzahl ändert sich beim Abhaken und Malen.</summary>
 /// <param name="slot">Platz in <see cref="Pattern.Colors"/>.</param>
-public sealed class ColorRow(int slot, IBrush brush, string symbol, string name) : INotifyPropertyChanged
+public sealed class ColorRow(int slot, IBrush brush, IBrush ink, string symbol, string name) : INotifyPropertyChanged
 {
     private string _count = "";
     public int Slot => slot;
     public IBrush Brush => brush;
+    /// <summary>Symbolfarbe, auf dem Garnton lesbar.</summary>
+    public IBrush Ink => ink;
     public string Symbol => symbol;
     public string Name => name;
     public string Count
@@ -25,11 +28,20 @@ public sealed class ColorRow(int slot, IBrush brush, string symbol, string name)
         get => _count;
         set { if (_count != value) { _count = value; PropertyChanged?.Invoke(this, new(nameof(Count))); } }
     }
+    private bool _finished;
+    /// <summary>Alle Stiche abgehakt.</summary>
+    public bool Finished
+    {
+        get => _finished;
+        set { if (_finished != value) { _finished = value; PropertyChanged?.Invoke(this, new(nameof(Finished))); } }
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// <summary>Zeile der Garnauswahl.</summary>
 public sealed record ThreadRow(Thread Thread, IBrush Brush, string Name, string Note);
+
+public enum Step { Photo, Pattern, Stitch }
 
 public partial class MainView : UserControl
 {
@@ -55,6 +67,10 @@ public partial class MainView : UserControl
     private IStorageFile? _file;
     private string? _bookmark;
     private bool _unsaved;
+    /// <summary>Das Muster steht genau so in einer Datei.</summary>
+    private bool _inFile;
+    private bool _sideHidden;
+    private readonly DispatcherTimer _statusDelay = new();
     private readonly StateStore? _store;
     private int _stateNumber;
     private bool _stateChanged;
@@ -77,6 +93,7 @@ public partial class MainView : UserControl
     /// <summary>Name und ob „Speichern“ ohne Nachfrage in eine bekannte Datei schreibt.</summary>
     public (string Name, bool HasFile) SaveTarget => (_name, _file != null || _bookmark != null);
 
+    public Step Step { get; private set; } = Step.Photo;
     private bool Edited => _editedBefore || _editor is { CanUndo: true };
     /// <summary>Neu umwandeln würde Haken oder Änderungen verwerfen.</summary>
     private bool Locked => Edited || _editor is { Done: > 0 };
@@ -88,19 +105,29 @@ public partial class MainView : UserControl
     {
         _store = store;
         InitializeComponent();
-        Fabric.ItemsSource = FabricCounts.Select(c => $"Aida {c:0} ({(c / 2.54).ToString("0.0", De)} Stiche/cm)").ToArray();
+        Fabric.ItemsSource = FabricCounts.Select(c => $"Aida {c:0} · {(c / 2.54).ToString("0.0", De)}/cm").ToArray();
         Fabric.SelectedIndex = 1;
         UpdateTexts();
 
         _delay.Tick += (_, _) => { _delay.Stop(); _ = ConvertAsync(); };
+        _statusDelay.Tick += (_, _) => { _statusDelay.Stop(); StatusPill.IsVisible = false; };
+
+        foreach (var (button, step) in new[] { (StepPhoto, Step.Photo), (StepPattern, Step.Pattern), (StepStitch, Step.Stitch) })
+            button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) GoTo(step); };
+        NextStep.Click += (_, _) => StepPattern.IsChecked = true;
+        ThemeButton.Click += (_, _) => SwitchTheme();
+        ActualThemeVariantChanged += (_, _) => ShowTheme();
+        ShowTheme();
+        // Nach der Wahl im Menü schließt es sich
+        foreach (var b in new[] { OpenImage, OpenPattern, Save, SaveAs, Print, ToggleSide, ResetProgress }) b.Click += (_, _) => MenuButton.Flyout?.Hide();
         _stateDelay.Tick += (_, _) => SaveState();
         WidthInput.ValueChanged += _ => OptionsChanged();
         ColorsInput.ValueChanged += _ => OptionsChanged();
         Smooth.IsCheckedChanged += (_, _) => OptionsChanged();
         Fabric.SelectionChanged += (_, _) => UpdateTexts();
 
-        OpenImage.Click += async (_, _) => await PickFileAsync("Bild öffnen", [FilePickerFileTypes.ImageAll]);
-        OpenPattern.Click += async (_, _) => await PickFileAsync("Muster öffnen", OperatingSystem.IsAndroid() ? [FilePickerFileTypes.All] : [PatternType]);
+        foreach (var b in new[] { OpenImage, WelcomeImage }) b.Click += async (_, _) => await PickFileAsync("Bild öffnen", [FilePickerFileTypes.ImageAll]);
+        foreach (var b in new[] { OpenPattern, WelcomePattern }) b.Click += async (_, _) => await PickFileAsync("Muster öffnen", OperatingSystem.IsAndroid() ? [FilePickerFileTypes.All] : [PatternType]);
         Save.Click += async (_, _) => await SaveAsync(false);
         SaveAs.Click += async (_, _) => await SaveAsync(true);
         Reconvert.Click += async (_, _) => await ReconvertAsync();
@@ -112,21 +139,16 @@ public partial class MainView : UserControl
             button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) UseTool(tool); };
         Undo.Click += (_, _) => _editor?.Undo();
         Redo.Click += (_, _) => _editor?.Redo();
-        ResetProgress.Click += (_, _) => { _editor?.ClearDone(); Status.Text = "Alle Haken entfernt. „Rückgängig“ holt sie zurück."; };
-        ModeBox.SelectionChanged += (_, _) => View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex);
+        ResetProgress.Click += (_, _) => { _editor?.ClearDone(); Say("Alle Haken entfernt. „Rückgängig“ holt sie zurück."); };
+        ModeBox.SelectionChanged += (_, _) => { View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex); ViewButton.Flyout?.Hide(); };
         FitButton.Click += (_, _) => View.Fit();
-        ToggleSide.Click += (_, _) =>
-        {
-            Side.IsVisible = !Side.IsVisible;
-            // Ohne Menü rückt die Werkzeugleiste neben ☰
-            Toolbar.Margin = Side.IsVisible ? new Thickness(8, 10, 8, 4) : new Thickness(64, 10, 8, 4);
-        };
+        ToggleSide.Click += (_, _) => { _sideHidden = !_sideHidden; Arrange(); };
         ShapeBox.SelectionChanged += (_, _) => { View.Shape = (StitchShape)Math.Max(0, ShapeBox.SelectedIndex); ShowHint(); };
         EraseBox.SelectionChanged += (_, _) => { View.EraseLines = EraseBox.SelectedIndex == 1; ShowHint(); };
         SnapBox.SelectionChanged += (_, _) => View.SnapToHalf = SnapBox.SelectedIndex == 1;
         ColorList.SelectionChanged += (_, _) => { if (!_syncing) SelectSlot((ColorList.SelectedItem as ColorRow)?.Slot ?? -1); };
+        ColorList.SizeChanged += (_, _) => Dispatcher.UIThread.Post(() => { if (ColorList.ItemsPanelRoot is WrapPanel w && ColorList.Bounds.Width > 0) w.ItemWidth = Column(ColorList.Bounds.Width - 2, 215); }, DispatcherPriority.Loaded);
         View.CellTapped += CellTapped;
-        View.SpeedMeasured += fps => Speed.Text = $"{fps:0} Bilder/s";
 
         Print.Click += (_, _) => { if (_editor != null) { UpdatePrintInfo(); PrintPanel.IsVisible = true; } };
         PrintCancel.Click += (_, _) => PrintPanel.IsVisible = false;
@@ -134,13 +156,10 @@ public partial class MainView : UserControl
         PrintContent.SelectionChanged += (_, _) => UpdatePrintInfo();
         PrintSize.SelectionChanged += (_, _) => UpdatePrintInfo();
 
-        AdjustPhoto.Click += (_, _) => OpenAdjust();
-        AdjustApply.Click += async (_, _) => await ApplyAdjustAsync();
-        AdjustReset.Click += (_, _) => ShowAdjust(new PhotoAdjust());
-        AdjustCancel.Click += (_, _) => CloseAdjust();
-        BrightnessInput.ValueChanged += v => Crop.Adjust = Crop.Adjust with { Brightness = v };
-        ContrastInput.ValueChanged += v => Crop.Adjust = Crop.Adjust with { Contrast = v };
-        Crop.CropChanged += UpdateAdjustInfo;
+        AdjustReset.Click += (_, _) => { ShowAdjust(new PhotoAdjust()); OptionsChanged(); };
+        BrightnessInput.ValueChanged += v => { Crop.Adjust = Crop.Adjust with { Brightness = v }; OptionsChanged(); };
+        ContrastInput.ValueChanged += v => { Crop.Adjust = Crop.Adjust with { Contrast = v }; OptionsChanged(); };
+        Crop.CropChanged += OptionsChanged;
 
         AddThread.Click += async (_, _) => await AddThreadAsync();
         ReplaceThread.Click += async (_, _) => await ReplaceThreadAsync();
@@ -153,6 +172,114 @@ public partial class MainView : UserControl
     private static string N(int n) => n.ToString("N0", De);
     private static IBrush BrushOf(Thread t) => new SolidColorBrush(t.Rgb | 0xFF000000);
 
+    // ------------------------------------------------------------------ Schritte und Anordnung
+
+    private void GoTo(Step step)
+    {
+        Step = step;
+        bool open = _pattern != null;
+        Welcome.IsVisible = !open;
+        PhotoMain.IsVisible = open && step == Step.Photo;
+        WorkMain.IsVisible = WorkButtons.IsEnabled = open && step != Step.Photo;
+        // Platz behalten, damit die Schritte daneben nicht verrutschen
+        WorkButtons.Opacity = WorkMain.IsVisible ? 1 : 0;
+        PhotoSide.IsVisible = step == Step.Photo; ThreadSide.IsVisible = step != Step.Photo;
+        PatternHead.IsVisible = step == Step.Pattern; ProgressPanel.IsVisible = step == Step.Stitch;
+        ToolMark.IsVisible = step == Step.Stitch;
+        foreach (var t in new[] { ToolPaint, ToolLine, ToolErase, ToolFill, ToolPick }) t.IsVisible = step == Step.Pattern;
+        // Jeder Schritt beginnt mit der Hand, damit nichts versehentlich geändert wird
+        ToolHand.IsChecked = true;
+        Arrange();
+        if (_editor != null) UpdateEditor();
+        StatusPill.IsVisible = false;
+    }
+
+    /// <summary>Quer steht die Seitenleiste links, hochkant unter dem Muster.</summary>
+    private void Arrange()
+    {
+        bool portrait = Bounds.Width > 0 && Bounds.Width < Bounds.Height;
+        // Im Foto-Schritt stehen dort die Einstellungen, die braucht man immer
+        bool side = _pattern != null && (Step == Step.Photo || !_sideHidden);
+        Side.IsVisible = side;
+        ToggleSideText.Text = _sideHidden ? "Garnliste einblenden" : "Garnliste ausblenden";
+        // Spalten einzeln ändern: Eine neue Liste misst Avalonia nicht neu, automatische Spalten hätten dann Breite 0
+        Columns(Body, portrait || !side ? "*,0" : "276,*");
+        Rows(Body, portrait && side ? $"*,{(Step == Step.Photo ? 330 : 320)}" : "*,0");
+        Grid.SetColumn(Main, portrait || !side ? 0 : 1);
+        Grid.SetRow(Side, portrait ? 1 : 0);
+
+        // Schmal: Die Schritte rücken nach links, damit rechts alle Knöpfe Platz haben
+        Columns(Header, Bounds.Width is > 0 and < 860 ? "*,Auto,Auto" : "*,Auto,*");
+
+        // Regler hochkant nebeneinander, mit Luft dazwischen
+        Options.ItemWidth = portrait ? Column(Bounds.Width - 40, 220) : 240;
+        foreach (var c in Options.Children) c.Margin = new Thickness(0, c.Margin.Top, portrait ? 24 : 4, c.Margin.Bottom);
+
+        // Foto und Vorschau: breite Fotos hochkant übereinander, sonst nebeneinander
+        bool stacked = portrait && _photo is { } f && f.Width >= f.Height;
+        Columns(PhotoPair, stacked ? "*,0,0" : "*,16,*");
+        Rows(PhotoPair, stacked ? "*,10,*" : "*,0,0");
+        Grid.SetColumn(PreviewCard, stacked ? 0 : 2);
+        Grid.SetRow(PreviewCard, stacked ? 2 : 0);
+    }
+
+    private static void Columns(Grid g, string sizes)
+    {
+        var l = GridLength.ParseLengths(sizes).ToArray();
+        for (int i = 0; i < l.Length; i++) g.ColumnDefinitions[i].Width = l[i];
+    }
+
+    private static void Rows(Grid g, string sizes)
+    {
+        var l = GridLength.ParseLengths(sizes).ToArray();
+        for (int i = 0; i < l.Length; i++) g.RowDefinitions[i].Height = l[i];
+    }
+
+    /// <summary>Spaltenbreite, wenn so viele Spalten wie möglich nebeneinander stehen.</summary>
+    private static double Column(double available, double min) => Math.Floor(available / Math.Max(1, Math.Floor(available / min)));
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        // Erst nach diesem Layoutdurchgang: Änderungen mittendrin übergeht Avalonia, z. B. beim Drehen des Tablets
+        Dispatcher.UIThread.Post(Arrange, DispatcherPriority.Loaded);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ShowTheme();
+    }
+
+    private void SwitchTheme()
+    {
+        if (Application.Current is not { } app) return;
+        bool dark = ActualThemeVariant != ThemeVariant.Dark;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try { if (_store != null) _store.DarkTheme = dark; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // dann gilt die Wahl nur bis zum Beenden
+    }
+
+    private void ShowTheme()
+    {
+        bool dark = ActualThemeVariant == ThemeVariant.Dark;
+        ThemeIcon.Kind = dark ? "sun" : "moon";
+        if (TopLevel.GetTopLevel(this) is not { } top) return;
+        App.ReportTheme(dark);
+        // Auf Android liegt dieser Grund unter der Statusleiste
+        if (this.TryFindResource("Panel", ActualThemeVariant, out var brush) && brush is IBrush b) top.Background = b;
+    }
+
+    /// <summary>Hinweis über der Werkzeugleiste, verschwindet von selbst.</summary>
+    private void Say(string text, int seconds = 5)
+    {
+        Status.Text = text;
+        StatusPill.IsVisible = true;
+        _statusDelay.Stop();
+        _statusDelay.Interval = TimeSpan.FromSeconds(seconds);
+        _statusDelay.Start();
+    }
+
     // ------------------------------------------------------------------ Werkzeuge und Garnliste
 
     private static bool IsEditing(Tool t) => t is Tool.Paint or Tool.Line or Tool.Erase or Tool.Fill or Tool.Pick;
@@ -161,6 +288,7 @@ public partial class MainView : UserControl
     {
         View.Tool = tool;
         ShapeBox.IsVisible = tool == Tool.Paint; EraseBox.IsVisible = tool == Tool.Erase; SnapBox.IsVisible = tool == Tool.Line;
+        ExtraBar.IsVisible = tool is Tool.Paint or Tool.Erase or Tool.Line;
         if (tool is Tool.Paint or Tool.Line or Tool.Fill && _paintSlot < 0 && _rows.Length > 0) _paintSlot = _markSlot >= 0 ? _markSlot : _rows[0].Slot;
         ApplySelection();
         ShowHint();
@@ -185,6 +313,7 @@ public partial class MainView : UserControl
         // Beim Malen nichts abdunkeln, sonst sieht man das Muster nicht
         View.Highlight = editing ? -1 : _markSlot;
         ReplaceThread.IsEnabled = ColorList.SelectedItem != null;
+        MarkText.Text = _markSlot >= 0 && _pattern != null ? $"Abhaken: nur {_pattern.Colors[_markSlot].Thread.Id}" : "Abhaken";
     }
 
     private void CellTapped(int x, int y)
@@ -196,7 +325,7 @@ public partial class MainView : UserControl
             case Tool.Fill when View.Mode != ViewMode.Photo:
                 if (_paintSlot < 0) { ShowHint(); return; }
                 int n = _editor.Fill(x, y, _paintSlot);
-                Status.Text = n > 0 ? $"{N(n)} Stiche gefüllt." : "Die Fläche hat schon diese Farbe.";
+                Say(n > 0 ? $"{N(n)} Stiche gefüllt." : "Die Fläche hat schon diese Farbe.");
                 return;
             case Tool.Pick when c != Pattern.Empty || _editor.PartsAt(x, y).Count > 0:
                 _paintSlot = c != Pattern.Empty ? c : _editor.PartsAt(x, y)[^1].Color;
@@ -208,34 +337,34 @@ public partial class MainView : UserControl
         var parts = _editor.PartsAt(x, y);
         string what = c != Pattern.Empty ? Describe(c) : parts.Count == 0 ? "leer"
             : string.Join(" · ", parts.Select(s => (s.Kind is PartKind.HalfUp or PartKind.HalfDown ? "halb " : "viertel ") + Describe(s.Color)));
-        Status.Text = $"Spalte {x + 1}, Reihe {y + 1}: {what}";
+        Say($"Spalte {x + 1}, Reihe {y + 1}: {what}");
     }
 
     private void ShowHint()
     {
-        if (_pattern == null) return;
+        if (_pattern == null || Step == Step.Photo) return;
         string Name(int slot) => "DMC " + _pattern.Colors[slot].Thread.DisplayId;
-        Status.Text = View.Tool switch
+        Say(View.Tool switch
         {
             Tool.Mark when _markSlot >= 0 => $"Es wird nur {Name(_markSlot)} abgehakt. Zwei Finger verschieben und zoomen.",
             Tool.Mark => "Über die Stiche streichen hakt ab, bei erledigten entfernt es den Haken. Zwei Finger verschieben und zoomen.",
-            Tool.Paint or Tool.Line or Tool.Fill when _paintSlot < 0 => "Erst links ein Garn wählen.",
+            Tool.Paint or Tool.Line or Tool.Fill when _paintSlot < 0 => "Erst ein Garn in der Liste wählen.",
             Tool.Line => $"Linie von Punkt zu Punkt ziehen, Garn: {Name(_paintSlot)}.",
             Tool.Paint when View.Shape == StitchShape.Quarter => $"Malt Viertelstiche mit {Name(_paintSlot)}: die passende Ecke im Kästchen treffen.",
-            Tool.Paint => $"Malt mit {Name(_paintSlot)}. Anderes Garn links wählen oder mit der Pipette aufnehmen.",
+            Tool.Paint => $"Malt mit {Name(_paintSlot)}. Anderes Garn in der Liste wählen oder mit der Pipette aufnehmen.",
             Tool.Fill => $"Fläche antippen, um sie mit {Name(_paintSlot)} zu füllen.",
             Tool.Erase when View.EraseLines => "Über Rückstiche streichen entfernt sie, die Kreuzstiche bleiben.",
             Tool.Erase => "Über die Stiche streichen entfernt sie, Rückstiche bleiben.",
             Tool.Pick => "Kästchen antippen, um mit seinem Garn zu malen.",
             _ => "Garn antippen: Farbe hervorheben. Kästchen antippen: Garn anzeigen.",
-        };
+        });
     }
 
     private async Task AddThreadAsync()
     {
         if (_editor is not { } ed || await PickThreadAsync("Garn ins Muster aufnehmen", null) is not { } t || _editor != ed) return;
         int slot = ed.AddThread(t);
-        if (slot < 0) { Status.Text = $"Ein Muster hat höchstens {Pattern.MaxColors} Garne. Erst zwei zusammenlegen („Garn ersetzen“)."; return; }
+        if (slot < 0) { Say($"Ein Muster hat höchstens {Pattern.MaxColors} Garne. Erst zwei zusammenlegen („Ersetzen“)."); return; }
         _paintSlot = slot;
         if (View.Tool is Tool.Paint or Tool.Line or Tool.Fill) { ApplySelection(); ShowHint(); } else ToolPaint.IsChecked = true;
         ColorList.ScrollIntoView(ColorList.SelectedIndex);
@@ -253,7 +382,7 @@ public partial class MainView : UserControl
         if (paint) _paintSlot = slot;
         if (mark) _markSlot = slot;
         ApplySelection();
-        Status.Text = $"{N(stitches)} Stiche: DMC {old.DisplayId} → DMC {t.DisplayId}";
+        Say($"{N(stitches)} Stiche: DMC {old.DisplayId} → DMC {t.DisplayId}");
     }
 
     /// <param name="like">Ähnliche Farben zuerst; null = Reihenfolge der Garnkarte.</param>
@@ -283,56 +412,43 @@ public partial class MainView : UserControl
 
     private void OptionsChanged()
     {
-        UpdateTexts();
         if (_syncing || _image == null || Locked) return;
+        _adjust = Crop.Adjust.IsNeutral ? null : Crop.Adjust;
+        FitOptions();
         _delay.Stop();
         _delay.Start();
     }
 
     private void UpdateTexts()
     {
-        HeightText.Text = _image != null ? $"Höhe: {PatternConverter.HeightFor(_image, WidthInput.Value, _adjust)} Stiche" : "";
         double count = FabricCounts[Math.Max(0, Fabric.SelectedIndex)];
-        SizeText.Text = _pattern == null ? "" :
-            $"Gestickt {Pattern.SizeCm(_pattern.Width, count).ToString("0.0", De)} × {Pattern.SizeCm(_pattern.Height, count).ToString("0.0", De)} cm";
+        if (_pattern == null) return;
+        InfoStitches.Text = $"{_pattern.Width} × {_pattern.Height}";
+        InfoThreads.Text = _rows.Length.ToString(De);
+        SizeText.Text =
+            $"{Pattern.SizeCm(_pattern.Width, count).ToString("0.0", De)} × {Pattern.SizeCm(_pattern.Height, count).ToString("0.0", De)} cm";
     }
 
     // ------------------------------------------------------------------ Foto anpassen
 
-    private void OpenAdjust()
-    {
-        if (_photo == null || Locked) return;
-        Crop.Show(ImageLoader.Preview(_photo, 1600), _adjust ?? new());
-        ShowAdjust(_adjust ?? new());
-        AdjustPanel.IsVisible = true;
-    }
-
+    /// <summary>Foto mit Rahmen und Reglern auf diesen Stand bringen, ohne eine Umwandlung auszulösen.</summary>
     private void ShowAdjust(PhotoAdjust a)
     {
-        Crop.Adjust = a;
-        BrightnessInput.Value = a.Brightness; ContrastInput.Value = a.Contrast;
-        UpdateAdjustInfo();
+        _syncing = true;
+        try
+        {
+            Crop.Adjust = a;
+            BrightnessInput.Value = a.Brightness; ContrastInput.Value = a.Contrast;
+        }
+        finally { _syncing = false; }
     }
 
-    private void UpdateAdjustInfo()
+    private void ShowPhoto()
     {
-        if (_image == null) return;
-        var (_, _, w, h) = Crop.Adjust.Crop(_image.Width, _image.Height);
-        int width = Math.Min(WidthInput.Value, PatternConverter.MaxWidth(_image, Crop.Adjust));
-        AdjustInfo.Text = $"Ausschnitt an den Punkten ziehen oder als Ganzes verschieben. {w} × {h} Bildpunkte, ergibt {width} × {PatternConverter.HeightFor(_image, width, Crop.Adjust)} Stiche.";
-    }
-
-    private void CloseAdjust() { AdjustPanel.IsVisible = false; Crop.Show(null, new()); }
-
-    private async Task ApplyAdjustAsync()
-    {
-        var a = Crop.Adjust;
-        CloseAdjust();
-        if (_image == null || Locked) return;
-        _adjust = a.IsNeutral ? null : a;
-        FitOptions();
-        UpdateTexts();
-        await ConvertAsync();
+        Crop.Show(_photo == null ? null : ImageLoader.Preview(_photo, 1600), _adjust ?? new());
+        ShowAdjust(_adjust ?? new());
+        NoPhoto.IsVisible = _photo == null;
+        Arrange();
     }
 
     private void CancelConversion() { _delay.Stop(); _running?.Cancel(); _running = null; }
@@ -380,6 +496,7 @@ public partial class MainView : UserControl
     {
         _editor = null; _editedBefore = false;
         View.Show(null, null, null);
+        Preview.Show(null, null, null);
     }
 
     // ------------------------------------------------------------------ Öffnen
@@ -430,7 +547,9 @@ public partial class MainView : UserControl
                 Remember(name);
                 _file = file;
                 Show(p);
+                _inFile = true;
                 await RememberFileAsync();
+                Enter(p);
             }
             else
             {
@@ -444,7 +563,10 @@ public partial class MainView : UserControl
                 Remember(name);
                 Release();
                 SetOptions(null);
+                ShowPhoto();
                 await ConvertAsync();
+                StepPhoto.IsChecked = true;
+                GoTo(Step.Photo);
             }
         }
         finally { Busy.IsVisible = false; }
@@ -455,7 +577,7 @@ public partial class MainView : UserControl
     {
         (_image, _photo, _photoShown, _packedPhoto, _adjust) = (null, null, null, null, null);
         _editedBefore = source?.Edited ?? false;
-        if (source == null) return;
+        if (source == null) { ShowPhoto(); return; }
         try
         {
             (_image, _photo, _photoShown) = await Task.Run(() =>
@@ -468,6 +590,15 @@ public partial class MainView : UserControl
             SetOptions(source.Options);
         }
         catch (InvalidDataException) { }
+        ShowPhoto();
+    }
+
+    /// <summary>Geöffnetes Muster dort zeigen, wo es weitergeht.</summary>
+    private void Enter(Pattern p)
+    {
+        var step = _editor is { Done: > 0 } ? Step.Stitch : Step.Pattern;
+        (step == Step.Stitch ? StepStitch : StepPattern).IsChecked = true;
+        GoTo(step);
     }
 
     /// <summary>Regler ans Foto anpassen, ohne eine Umwandlung auszulösen.</summary>
@@ -489,24 +620,25 @@ public partial class MainView : UserControl
     private void Show(Pattern p)
     {
         _pattern = p;
-        Hint.IsVisible = false;
-        Save.IsEnabled = SaveAs.IsEnabled = Print.IsEnabled = AddThread.IsEnabled = true;
+        Save.IsEnabled = SaveAs.IsEnabled = Print.IsEnabled = StepPattern.IsEnabled = StepStitch.IsEnabled = TitlePanel.IsVisible = true;
         _editor = new PatternEditor(p);
         _editor.Changed += EditorChanged;
-        _unsaved = false;
+        _unsaved = _inFile = false;
         _markSlot = _paintSlot = -1; _rowsVersion = -1;
-        Options.IsEnabled = ModePhoto.IsEnabled = _image != null;
+        ModePhoto.IsEnabled = _image != null;
         if (_image == null && ModeBox.SelectedIndex == (int)ViewMode.Photo) ModeBox.SelectedIndex = (int)ViewMode.Both;
         View.Show(p, _editor, _photoShown);
+        Preview.Show(p, null, null);
         UpdateEditor();
-        UseTool(View.Tool);
+        ApplySelection();
         UpdateTexts();
+        GoTo(Step);
         StateChanged();
     }
 
     private void EditorChanged()
     {
-        _unsaved = true;
+        _unsaved = true; _inFile = false;
         UpdateEditor();
         View.InvalidateVisual();
         StateChanged();
@@ -520,7 +652,7 @@ public partial class MainView : UserControl
         {
             _rowsVersion = ed.PaletteVersion;
             _rows = p.Colors.Select((c, i) => (c, i)).Where(x => !x.c.Hidden)
-                .Select(x => new ColorRow(x.i, BrushOf(x.c.Thread), x.c.Symbol.ToString(), "DMC " + x.c.Thread.DisplayId)).ToArray();
+                .Select(x => new ColorRow(x.i, BrushOf(x.c.Thread), new SKColor(x.c.Thread.Rgb).ToLuma() < 0.5f ? Brushes.White : Brushes.Black, x.c.Symbol.ToString(), x.c.Thread.DisplayId)).ToArray();
             if (_rows.All(r => r.Slot != _markSlot)) _markSlot = -1;
             if (_rows.All(r => r.Slot != _paintSlot)) _paintSlot = -1;
             _syncing = true;
@@ -531,27 +663,33 @@ public partial class MainView : UserControl
         foreach (var r in _rows)
         {
             int done = ed.DoneByColor[r.Slot], total = ed.TotalByColor[r.Slot];
-            r.Count = total == 0 && ed.LinesByColor[r.Slot] > 0 ? "Rückstich" : done == 0 ? N(total) : done == total ? "fertig" : $"{N(done)} / {N(total)}";
+            r.Finished = Step == Step.Stitch && total > 0 && done == total;
+            r.Count = total == 0 && ed.LinesByColor[r.Slot] > 0 ? "Rückstich" : done == 0 || Step != Step.Stitch ? N(total) : done == total ? "fertig" : $"{N(done)} / {N(total)}";
         }
-        ListHead.Text = $"{_rows.Length} Garne, {N(ed.Total)} Stiche";
+        ListHead.Text = $"{_rows.Length} Garne"; ListTotal.Text = $"{N(ed.Total)} Stiche";
         Undo.IsEnabled = ed.CanUndo; Redo.IsEnabled = ed.CanRedo;
 
-        bool started = ed.Done > 0, locked = Locked;
+        ResetProgress.IsEnabled = ed.Done > 0;
+        ShowTitle();
+
+        // Foto-Schritt sperren, sobald am Muster gearbeitet wurde
+        bool locked = Locked;
+        LockedPanel.IsVisible = locked || _image == null;
         LockedText.Text = _image == null ? "Ohne Foto lassen sich Größe und Farben nicht mehr ändern."
-            : "Größe und Farben sind gesperrt, weil am Muster schon gearbeitet wurde.";
+            : "Am Muster wurde schon gearbeitet. Ändern erzeugt es neu aus dem Foto, ohne Haken und eigene Änderungen.";
         Reconvert.IsVisible = _image != null;
-        if (ProgressPanel.IsVisible != started || LockedPanel.IsVisible != (locked || _image == null))
-        {
-            ProgressPanel.IsVisible = started;
-            LockedPanel.IsVisible = locked || _image == null;
-            Options.IsVisible = !LockedPanel.IsVisible;
-            // Avalonia misst das Panel neu, ordnet es aber nicht neu an; die Garnliste bliebe sonst stehen
-            SidePanel.InvalidateArrange();
-        }
+        Options.IsEnabled = Crop.IsEnabled = CropHint.IsVisible = !locked && _image != null;
         // Abgerundet, damit 100 % wirklich fertig heißt
         double share = ed.Total == 0 ? 0 : ed.Done / (double)ed.Total;
         ProgressLine.Value = share;
-        ProgressText.Text = $"Gestickt: {(Math.Floor(share * 1000) / 10).ToString("0.0", De)} % ({N(ed.Done)} von {N(ed.Total)})";
+        ProgressPercent.Text = $"{(Math.Floor(share * 1000) / 10).ToString("0.0", De)} %";
+        ProgressText.Text = $"{N(ed.Done)} von {N(ed.Total)}";
+    }
+
+    private void ShowTitle()
+    {
+        TitleText.Text = _name;
+        SavedText.Text = _inFile ? "gespeichert" : "ungespeichert";
     }
 
     // ------------------------------------------------------------------ Sichern und Speichern
@@ -562,7 +700,8 @@ public partial class MainView : UserControl
         await UsePhotoAsync(p.Source);
         _name = PatternFile.BaseName(info.Name + PatternFile.Extension); _bookmark = info.Bookmark;
         Show(p);
-        _unsaved = info.Unsaved;
+        _unsaved = info.Unsaved; _inFile = info.InFile;
+        Enter(p);
         _stateDelay.Stop(); _stateChanged = false;
     }
 
@@ -582,7 +721,7 @@ public partial class MainView : UserControl
             p.Source = null;
             try { PatternFile.Save(p, mem); }
             finally { p.Source = source; }
-            _store.Save(mem.ToArray(), new StateInfo(_name, _bookmark, _unsaved), source, ++_stateNumber);
+            _store.Save(mem.ToArray(), new StateInfo(_name, _bookmark, _unsaved, InFile: _inFile), source, ++_stateNumber);
             _stateChanged = false;
         }
         catch (Exception e) { ShowError(e); }
@@ -668,9 +807,10 @@ public partial class MainView : UserControl
         if (_editor != ed) return;
         _file = file;
         _name = PatternFile.BaseName(file.Name);
-        if ((ed.Version, ed.PaletteVersion) == version) _unsaved = false;
+        if ((ed.Version, ed.PaletteVersion) == version) { _unsaved = false; _inFile = true; }
+        ShowTitle();
         await RememberFileAsync();
-        Status.Text = $"Gespeichert: {file.Name}";
+        Say($"Gespeichert: {file.Name}");
     }
 
     // ------------------------------------------------------------------ PDF
@@ -684,7 +824,7 @@ public partial class MainView : UserControl
         var o = CurrentPrint();
         PrintColor.IsEnabled = PrintSize.IsEnabled = !o.ListOnly;
         int pages = new PatternPrint(_pattern, o).PageCount;
-        PrintInfo.Text = $"{pages} {(pages == 1 ? "Seite" : "Seiten")} A4, Stoff Aida {o.Count:0}. Den Stoff stellst du links im Menü ein.";
+        PrintInfo.Text = $"{pages} {(pages == 1 ? "Seite" : "Seiten")} A4, Stoff Aida {o.Count:0}. Den Stoff stellst du unter „Foto“ ein.";
     }
 
     private async Task PrintAsync()
@@ -709,11 +849,11 @@ public partial class MainView : UserControl
                 if (s.CanSeek) s.SetLength(0);
                 await mem.CopyToAsync(s);
             }
-            Status.Text = $"PDF gespeichert: {file.Name}";
+            Say($"PDF gespeichert: {file.Name}");
         }
         catch (Exception e) { ShowError(e); }
         finally { Busy.IsVisible = false; }
     }
 
-    private void ShowError(Exception e) => Status.Text = "Fehler: " + e.Message;
+    private void ShowError(Exception e) => Say("Fehler: " + e.Message, 12);
 }

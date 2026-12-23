@@ -10,10 +10,10 @@ namespace StichIT.App;
 /// <see cref="Maximum"/>.</summary>
 public sealed class NumberSlider : UserControl
 {
-    private readonly TextBlock _label = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _label = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly NumericUpDown _field = new()
     {
-        Width = 128, MinHeight = 40, FormatString = "0", Increment = 1, ClipValueToMinMax = true, VerticalContentAlignment = VerticalAlignment.Center,
+        Width = 76, MinHeight = 44, ShowButtonSpinner = false, TextAlignment = TextAlignment.Center, FontSize = 16, FontWeight = FontWeight.SemiBold, FormatString = "0", Increment = 1, ClipValueToMinMax = true, VerticalContentAlignment = VerticalAlignment.Center,
     };
     private readonly Slider _slider = new() { TickFrequency = 1, IsSnapToTickEnabled = true };
     private int _value = 1, _min = 1, _max = 100, _sliderMax = 100;

@@ -44,6 +44,8 @@ public class ViewTests(ITestOutputHelper log)
         return data.ToArray();
     }
 
+    private static void Go(MainView main, Step step) => main.FindControl<RadioButton>("Step" + step)!.IsChecked = true;
+
     private static void Shot(Window w, string name)
     {
         var frame = w.CaptureRenderedFrame();
@@ -59,6 +61,9 @@ public class ViewTests(ITestOutputHelper log)
         win.Show();
         await main.OpenAsync(new MemoryStream(TestImage()), "test.png");
         Assert.NotNull(main.Current);
+        Assert.Equal(Step.Photo, main.Step);
+        Shot(win, "0-foto");
+        Go(main, Step.Pattern);
         var view = main.FindControl<PatternView>("View")!;
         Shot(win, "1-ganz");
 
@@ -73,13 +78,13 @@ public class ViewTests(ITestOutputHelper log)
 
         main.FindControl<ListBox>("ColorList")!.SelectedIndex = 0;
         Assert.Equal(0, view.Highlight);
-        main.FindControl<ComboBox>("ModeBox")!.SelectedIndex = 1;
+        main.FindControl<ListBox>("ModeBox")!.SelectedIndex = 1;
         Shot(win, "3-symbole-hervorgehoben");
 
         win.Width = 800; win.Height = 1280;
         view.Fit();
         main.FindControl<ListBox>("ColorList")!.SelectedIndex = -1;
-        main.FindControl<ComboBox>("ModeBox")!.SelectedIndex = 0;
+        main.FindControl<ListBox>("ModeBox")!.SelectedIndex = 0;
         Shot(win, "4-hochkant");
         win.Close();
     });
@@ -103,7 +108,7 @@ public class ViewTests(ITestOutputHelper log)
         await main.OpenAsync(file, "test.stichit");
         Assert.Equal(cells, main.Current.Cells);
         // Das Foto kam mit: Größe lässt sich weiter ändern, ohne es neu zu öffnen
-        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Assert.True(main.FindControl<WrapPanel>("Options")!.IsEnabled);
         Assert.Equal(60, main.FindControl<NumberSlider>("WidthInput")!.Value);
         Assert.False(main.IsBusy);
         main.FindControl<NumberSlider>("WidthInput")!.Value = 45;
@@ -257,20 +262,15 @@ public class ViewTests(ITestOutputHelper log)
             var win = new Window { Width = 1280, Height = 800, Content = main };
             win.Show();
             await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+            Go(main, Step.Stitch);
             main.FindControl<ListBox>("ColorList")!.SelectedIndex = 0;
             main.FindControl<RadioButton>("ToolMark")!.IsChecked = true;
             var pr = main.Editor!;
             for (int y = 0; y < main.Current!.Height * 2 / 3; y++) { pr.Begin(StrokeKind.Mark, 0, y, y % 2 == 0 ? 0 : -1, true); pr.Extend(main.Current.Width - 1, y); pr.End(); }
             int done = pr.Done;
             Assert.True(done > 0 && main.Unsaved);
-            Assert.False(main.FindControl<StackPanel>("Options")!.IsVisible);
+            Assert.False(main.FindControl<WrapPanel>("Options")!.IsEnabled);
             Shot(win, "5-abhaken");
-            // Die Garnliste rückt nach, wenn die Regler verschwinden
-            var list = main.FindControl<ListBox>("ColorList")!;
-            var first = list.ContainerFromIndex(0)!;
-            var above = main.FindControl<Button>("AddThread")!;
-            double gap = first.TranslatePoint(default, main)!.Value.Y - above.TranslatePoint(new Point(0, above.Bounds.Height), main)!.Value.Y;
-            Assert.InRange(gap, 0, 12);
             var view = main.FindControl<PatternView>("View")!;
             main.FindControl<ListBox>("ColorList")!.SelectedIndex = -1;
             for (int i = 0; i < 9; i++) win.MouseWheel(new Point(790, 420), new Vector(0, 1));
@@ -290,7 +290,8 @@ public class ViewTests(ITestOutputHelper log)
             await again.RestoreAsync();
             Assert.Equal(done, again.Editor!.Done);
             Assert.True(again.Unsaved);
-            Assert.True(again.FindControl<ComboBoxItem>("ModePhoto")!.IsEnabled);
+            Assert.Equal(Step.Stitch, again.Step);   // dort weiter, wo man aufgehört hat
+            Assert.True(again.FindControl<ListBoxItem>("ModePhoto")!.IsEnabled);
             Assert.True(again.FindControl<Button>("Reconvert")!.IsVisible);
             Assert.Single(Directory.GetFiles(dir, "foto-*"));
 
@@ -310,6 +311,7 @@ public class ViewTests(ITestOutputHelper log)
         var win = new Window { Width = 1280, Height = 800, Content = main };
         win.Show();
         await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+        Go(main, Step.Pattern);
         var view = main.FindControl<PatternView>("View")!;
         var ed = main.Editor!;
         var p = main.Current!;
@@ -352,8 +354,11 @@ public class ViewTests(ITestOutputHelper log)
         Shot(win, "11-gefüllt");
 
         // Abhaken filtert nicht versehentlich nach der Malfarbe
+        Go(main, Step.Stitch);
         main.FindControl<RadioButton>("ToolMark")!.IsChecked = true;
         Assert.Equal(-1, view.Highlight);
+        Go(main, Step.Pattern);
+        Assert.Equal(StichIT.App.Tool.Hand, view.Tool);
         main.FindControl<RadioButton>("ToolPick")!.IsChecked = true;
         win.MouseDown(new Point(1000, 300), MouseButton.Left); win.MouseUp(new Point(1000, 300), MouseButton.Left);
         Assert.Equal(StichIT.App.Tool.Paint, view.Tool);
@@ -368,17 +373,17 @@ public class ViewTests(ITestOutputHelper log)
         Assert.Equal(rows - 1, list.ItemCount);
         Assert.Equal(slot, view.PaintColor);
         while (ed.CanUndo) Click("Undo");
-        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Assert.True(main.FindControl<WrapPanel>("Options")!.IsEnabled);
 
         // Neu umwandeln fragt nach und verwirft
         ed.Fill(0, 0, view.PaintColor >= 0 ? view.PaintColor : p.Colors.Count - 1);
-        Assert.False(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Assert.False(main.FindControl<WrapPanel>("Options")!.IsEnabled);
         Click("Reconvert");
         Click("AskSecondary");   // Verwerfen
         var sw = Stopwatch.StartNew();
         while ((main.IsBusy || main.Editor == null || main.Editor == ed) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
         Assert.False(main.Editor!.CanUndo);
-        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Assert.True(main.FindControl<WrapPanel>("Options")!.IsEnabled);
         win.Close();
     });
 
@@ -389,6 +394,7 @@ public class ViewTests(ITestOutputHelper log)
         var win = new Window { Width = 1280, Height = 800, Content = main };
         win.Show();
         await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+        Go(main, Step.Pattern);
         var view = main.FindControl<PatternView>("View")!;
         var ed = main.Editor!;
         var p = main.Current!;
@@ -401,20 +407,20 @@ public class ViewTests(ITestOutputHelper log)
         }
 
         Get<RadioButton>("ToolPaint").IsChecked = true;
-        Assert.True(Get<ComboBox>("ShapeBox").IsVisible);
+        Assert.True(Get<ListBox>("ShapeBox").IsVisible);
         var pale = ed.AddThread(Dmc.Find("444")!); var red = ed.AddThread(Dmc.Find("666")!);
         void Choose(int slot) => Get<ListBox>("ColorList").SelectedItem = Get<ListBox>("ColorList").Items.OfType<ColorRow>().First(r => r.Slot == slot);
         Choose(pale);
-        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfUp; Drag(500, 250, 800, 250);
-        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfDown; Drag(500, 320, 800, 320);
+        Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfUp; Drag(500, 250, 800, 250);
+        Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfDown; Drag(500, 320, 800, 320);
         Choose(red);
-        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.Quarter; Drag(500, 243, 800, 243); Drag(500, 390, 800, 390);
+        Get<ListBox>("ShapeBox").SelectedIndex = (int)StitchShape.Quarter; Drag(500, 243, 800, 243); Drag(500, 390, 800, 390);
         Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfUp && s.Color == pale);
         Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfDown);
         Assert.Contains(p.PartStitches, s => s.Kind is >= PartKind.QuarterTopLeft && s.Color == red);
 
         Get<RadioButton>("ToolLine").IsChecked = true;
-        Assert.True(Get<ComboBox>("SnapBox").IsVisible && !Get<ComboBox>("ShapeBox").IsVisible);
+        Assert.True(Get<ListBox>("SnapBox").IsVisible && !Get<ListBox>("ShapeBox").IsVisible);
         Drag(500, 480, 800, 480); Drag(800, 480, 900, 640); Drag(900, 640, 500, 480);
         Assert.Equal(3, p.BackStitches.Count);
         Assert.All(p.BackStitches, l => Assert.Equal(0, l.X1 % 2 + l.Y1 % 2 + l.X2 % 2 + l.Y2 % 2));
@@ -428,33 +434,57 @@ public class ViewTests(ITestOutputHelper log)
         Assert.Contains("Seiten A4", Get<TextBlock>("PrintInfo").Text);
         Shot(win, "17-pdf-dialog");
         Get<Button>("PrintCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Get<ComboBox>("ModeBox").SelectedIndex = 1;
+        Get<ListBox>("ModeBox").SelectedIndex = 1;
         Shot(win, "14-nur-symbole");
-        Get<ComboBox>("ModeBox").SelectedIndex = 2;
+        Get<ListBox>("ModeBox").SelectedIndex = 2;
 
         // Rückstiche radieren lässt die Stiche darunter stehen
         Get<RadioButton>("ToolErase").IsChecked = true;
-        Get<ComboBox>("EraseBox").SelectedIndex = 1;
+        Get<ListBox>("EraseBox").SelectedIndex = 1;
         int total = ed.Total;
         Drag(1050, 300, 1050, 560);
         Assert.Equal((3, total), (p.BackStitches.Count, ed.Total));
 
-        // ☰ bleibt an derselben Stelle ganz links, und nichts liegt darunter
-        var menu = Get<Button>("ToggleSide");
+        // ☰ bleibt an derselben Stelle ganz links, auch ohne Garnliste und hochkant
+        var menu = Get<Button>("MenuButton");
         Rect Area(Control c) => new(c.TranslatePoint(default, main)!.Value, c.Bounds.Size);
         win.CaptureRenderedFrame();
         var open = Area(menu);
         Assert.InRange(open.X, 0, 20);
-        Assert.False(open.Intersects(Area(Get<Button>("OpenImage"))));
-        menu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Get<Button>("ToggleSide").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         win.CaptureRenderedFrame();
         Assert.False(Get<Border>("Side").IsVisible);
         Assert.Equal(open, Area(menu));
-        Assert.False(open.Intersects(Area(Get<RadioButton>("ToolHand"))));
-        Shot(win, "15-menü-zu");
-        win.Width = 800; win.Height = 1280;
-        menu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Shot(win, "16-hochkant-offen");
+        Shot(win, "15-liste-zu");
+        Get<Button>("ToggleSide").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // Übliche Größen eines 11-Zoll-Tablets je nach Skalierung: nichts ragt hinaus oder überlappt
+        foreach (var (w, h) in new[] { (800, 1280), (711, 1138), (1138, 711), (1280, 800) })
+        {
+            win.Width = w; win.Height = h;
+            await Task.Delay(30);   // Die Fenstergröße kommt erst mit der nächsten Nachricht an
+            Assert.Equal((w, h), (main.Bounds.Width, main.Bounds.Height));
+            Go(main, Step.Pattern);
+            Get<RadioButton>("ToolPaint").IsChecked = true;
+            win.CaptureRenderedFrame();
+            Shot(win, $"16-muster-{w}x{h}");
+            Assert.Equal(open, Area(menu));
+            Assert.Equal(w < h ? w : w - 276, view.Bounds.Width);
+            Rect Seen(Control c)
+            {
+                var a = c.TranslatePoint(default, main)!.Value; var b = c.TranslatePoint(new Point(c.Bounds.Width, c.Bounds.Height), main)!.Value;
+                return new Rect(a, b);
+            }
+            foreach (var name in new[] { "Toolbar", "ShapeBox", "ThemeButton", "ColorList", "Undo", "StepPhoto" })
+            {
+                var a = Seen(Get<Control>(name));
+                Assert.True(a.X >= 0 && a.Right <= w + 0.5 && a.Bottom <= h + 0.5, $"{w} × {h} {name}: {a}");
+            }
+            Assert.True(Seen(Get<Control>("StepStitch")).Right < Seen(Get<Control>("Undo")).X, $"{w} × {h}: Schritte liegen auf den Knöpfen");
+            Go(main, Step.Photo);
+            win.CaptureRenderedFrame();
+            Shot(win, $"17-foto-{w}x{h}");
+            Assert.True(Seen(Get<Control>("NextStep")).Right <= w);
+        }
         win.Close();
     });
 
@@ -598,7 +628,7 @@ public class ViewTests(ITestOutputHelper log)
                 Assert.NotSame(old, main.Current);
             }
             var before = main.Current!;
-            Click("AdjustPhoto");
+            var first = before;
             var crop = Get<CropView>("Crop");
             win.CaptureRenderedFrame();
             Point At(double x, double y) => crop.TranslatePoint(new Point(crop.PhotoArea.X + x * crop.PhotoArea.Width, crop.PhotoArea.Y + y * crop.PhotoArea.Height), win)!.Value;
@@ -612,25 +642,40 @@ public class ViewTests(ITestOutputHelper log)
             Drag(At(0.7, 0.1), At(0.7, 2));       // Kante über die andere hinweg: ein kleiner Rest bleibt
             Assert.True(crop.Adjust.Height >= 0.049);
             crop.Adjust = a;
+            before = main.Current!;
             Get<NumberSlider>("BrightnessInput").Value = 20; Get<NumberSlider>("ContrastInput").Value = 25;
+            var stop = Stopwatch.StartNew();
+            while ((main.IsBusy || main.Current!.Source!.Options.Adjust is not { Contrast: 25 }) && stop.Elapsed.TotalSeconds < 15) await Task.Delay(20);
             Shot(win, "18-foto-anpassen");
-            Click("AdjustApply");
-            await Wait(before);
             var p = main.Current!;
             Assert.Equal((20, 25), (p.Source!.Options.Adjust!.Brightness, p.Source.Options.Adjust.Contrast));
-            Assert.NotEqual(before.Height, p.Height);
+            Assert.NotEqual(first.Height, p.Height);
+            Go(main, Step.Pattern);
             Shot(win, "19-nach-anpassen");
-            Get<ComboBox>("ModeBox").SelectedIndex = 3;
+            Get<ListBox>("ModeBox").SelectedIndex = 3;
             Shot(win, "20-foto-ansicht");
-            Get<ComboBox>("ModeBox").SelectedIndex = 2;
+            Get<ListBox>("ModeBox").SelectedIndex = 2;
 
-            // Abbrechen ändert nichts
-            Click("AdjustPhoto");
-            Assert.Equal(20, Get<NumberSlider>("BrightnessInput").Value);
+            // Zurücksetzen und wieder einstellen
+            Go(main, Step.Photo);
             Click("AdjustReset");
-            Assert.True(crop.Adjust.IsNeutral);
-            Click("AdjustCancel");
+            await Wait(p);
+            Assert.Null(main.Current!.Source!.Options.Adjust);
+            Assert.Equal(first.Cells, main.Current.Cells);
+            p = main.Current;
+            Get<NumberSlider>("BrightnessInput").Value = 20;
+            await Wait(p);
+            p = main.Current!;
+
+            // Nach dem Abhaken ist das Foto gesperrt
+            main.Editor!.Begin(StrokeKind.Mark, 0, 0); main.Editor.End();
+            Assert.False(crop.IsEffectivelyEnabled);
+            Get<NumberSlider>("BrightnessInput").Value = 50;
+            await Task.Delay(400);
             Assert.Same(p, main.Current);
+            Shot(win, "22-foto-gesperrt");
+            main.Editor.Undo();
+            Assert.True(crop.IsEffectivelyEnabled);
 
             // Nach dem Neustart geht es mit denselben Einstellungen weiter
             main.SaveState();
@@ -640,12 +685,87 @@ public class ViewTests(ITestOutputHelper log)
             win2.Show();
             await again.RestoreAsync();
             Assert.Equal(p.Cells, again.Current!.Cells);
-            again.FindControl<Button>("AdjustPhoto")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(p.Source.Options.Adjust, again.FindControl<CropView>("Crop")!.Adjust);
+            Assert.Equal(Step.Pattern, again.Step);
+            Go(again, Step.Photo);
+            Assert.Equal(p.Source!.Options.Adjust, again.FindControl<CropView>("Crop")!.Adjust);
             Shot(win2, "21-anpassen-hochkant");
             win2.Close();
         }
         finally { Directory.Delete(dir, true); }
+    });
+
+    [Fact]
+    public Task Hell_und_dunkel_umschalten_und_merken() => Run(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;
+        var app = Application.Current!;
+        try
+        {
+            var store = new StateStore(dir);
+            Assert.Null(store.DarkTheme);
+            app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            var main = new MainView(store);
+            var win = new Window { Width = 1280, Height = 800, Content = main };
+            win.Show();
+            Shot(win, "23-start-dunkel");
+            main.FindControl<Button>("ThemeButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(new StateStore(dir).DarkTheme);
+            Shot(win, "24-start-hell");
+            await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+            Shot(win, "25-foto-hell");
+            Go(main, Step.Pattern);
+            main.FindControl<RadioButton>("ToolPaint")!.IsChecked = true;
+            Shot(win, "26-muster-hell");
+            Go(main, Step.Stitch);
+            Shot(win, "27-sticken-hell");
+            using (var frame = win.CaptureRenderedFrame()!)
+            using (var mem = new MemoryStream())
+            {
+                frame.Save(mem, new PngBitmapEncoderOptions()); mem.Position = 0;
+                using var bmp = SKBitmap.Decode(mem);
+                Assert.True(bmp.GetPixel(140, 780).ToLuma() > 0.9f);   // Seitenleiste
+                Assert.True(bmp.GetPixel(290, 700).ToLuma() > 0.8f);   // Grund neben dem Muster
+            }
+            main.FindControl<Button>("ThemeButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(new StateStore(dir).DarkTheme);
+            Shot(win, "28-sticken-dunkel");
+            Go(main, Step.Pattern);
+            main.FindControl<RadioButton>("ToolPaint")!.IsChecked = true;
+            Shot(win, "29-muster-dunkel");
+            Go(main, Step.Photo);
+            Shot(win, "30-foto-dunkel");
+            win.Close();
+        }
+        finally { app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark; Directory.Delete(dir, true); }
+    });
+
+    [Fact]
+    public Task Menü_und_Ansicht_öffnen_sich_und_schließen_nach_der_Wahl() => Run(async () =>
+    {
+        var main = new MainView();
+        var win = new Window { Width = 1280, Height = 800, Content = main };
+        win.Show();
+        await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+        Go(main, Step.Pattern);
+        T Get<T>(string name) where T : Control => main.FindControl<T>(name)!;
+        foreach (var (button, item, shot) in new[] { ("MenuButton", "SaveAs", "31-menü"), ("ViewButton", "ModeBox", "32-ansicht") })
+        {
+            var flyout = Get<Button>(button).Flyout!;
+            flyout.ShowAt(Get<Button>(button));
+            await Task.Delay(50);
+            Assert.True(flyout.IsOpen);
+            Assert.True(Get<Control>(item).IsEffectivelyEnabled);
+            var popup = TopLevel.GetTopLevel(Get<Control>(item))!;
+            var frame = popup.CaptureRenderedFrame();
+            if (frame != null && Environment.GetEnvironmentVariable("STICHIT_BILDER") is { Length: > 0 } dir) frame.Save(Path.Combine(dir, shot + ".png"), new PngBitmapEncoderOptions());
+            if (button == "ViewButton") Get<ListBox>("ModeBox").SelectedIndex = 0;
+            else Get<Button>("ToggleSide").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(50);
+            Assert.False(flyout.IsOpen);
+        }
+        Assert.Equal(ViewMode.Color, Get<PatternView>("View").Mode);
+        Assert.False(Get<Border>("Side").IsVisible);
+        win.Close();
     });
 
     [Fact]

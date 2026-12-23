@@ -7,8 +7,9 @@ namespace StichIT.App;
 
 /// <param name="Bookmark">Merkzeichen der zuletzt gespeicherten Datei, um ohne Nachfrage weiterzuspeichern.</param>
 /// <param name="Unsaved">Fortschritt, der noch in keiner Datei steht.</param>
+/// <param name="InFile">Der Stand steht genau so in einer Datei.</param>
 /// <param name="PhotoFile">Datei mit dem Foto daneben, damit es nicht bei jedem Haken neu geschrieben wird.</param>
-public sealed record StateInfo(string Name, string? Bookmark, bool Unsaved, string? PhotoFile = null, ConvertOptions? Options = null, bool Edited = false);
+public sealed record StateInfo(string Name, string? Bookmark, bool Unsaved, string? PhotoFile = null, ConvertOptions? Options = null, bool Edited = false, bool InFile = false);
 
 [JsonSerializable(typeof(StateInfo))]
 internal sealed partial class StateJson : JsonSerializerContext;
@@ -25,6 +26,21 @@ public sealed class StateStore(string folder)
 
     public static StateStore ForApp() =>
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "StichIT"));
+
+    /// <summary>Gewähltes Design: true = dunkel, false = hell, null = wie das Gerät.</summary>
+    public bool? DarkTheme
+    {
+        get
+        {
+            try { return File.ReadAllText(Path.Combine(folder, "design.txt")).Trim() switch { "dunkel" => true, "hell" => false, _ => null }; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+        set
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "design.txt"), value switch { true => "dunkel", false => "hell", _ => "" });
+        }
+    }
 
     /// <param name="number">Laufende Nummer; ein älterer Stand überschreibt nie einen neueren.</param>
     public void Save(byte[] pattern, StateInfo info, PatternSource? source, int number)

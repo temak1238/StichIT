@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
+using Avalonia.Styling;
 using SkiaSharp;
 using StichIT.Core;
 
@@ -48,14 +48,18 @@ public sealed class PatternView : Control
     private readonly Dictionary<int, Point> _pointers = new();
     private Point _pressedAt;
     private bool _moved;
-    private readonly FrameMeter _meter = new();
 
     /// <summary>Angetipptes Kästchen (Spalte, Zeile ab 0).</summary>
     public event Action<int, int>? CellTapped;
-    /// <summary>Nach einer Bewegung: Bilder je Sekunde.</summary>
-    public event Action<double>? SpeedMeasured;
 
-    public PatternView() => ClipToBounds = true;
+    public PatternView()
+    {
+        ClipToBounds = true;
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
+
+    /// <summary>Unten beim Einpassen freihalten, z. B. für die Werkzeugleiste.</summary>
+    public double BottomSpace { get; set; }
 
     public ViewMode Mode { get => _mode; set { if (_mode != value) { _mode = value; Rebuild(); } } }
     /// <summary>Hervorgehobene Farbe oder -1.</summary>
@@ -86,7 +90,7 @@ public sealed class PatternView : Control
         _fitted = true;
         if (_pattern == null || Bounds.Width <= 0) return;
         const double left = 34, top = 26, gap = 8;
-        double w = Math.Max(1, Bounds.Width - left - gap), h = Math.Max(1, Bounds.Height - top - gap);
+        double w = Math.Max(1, Bounds.Width - left - gap), h = Math.Max(1, Bounds.Height - top - gap - BottomSpace);
         _scale = Math.Min(w / _pattern.Width, h / _pattern.Height);
         _ox = left + (w - _pattern.Width * _scale) / 2;
         _oy = top + (h - _pattern.Height * _scale) / 2;
@@ -162,7 +166,7 @@ public sealed class PatternView : Control
             _strokePointer = e.Pointer.Id; _strokeByPen = pen;
             // Für den Fall, dass gleich ein zweiter Finger dazukommt
             if (!pen) _pointers[e.Pointer.Id] = p;
-            _pressedAt = p; _moved = false; _meter.Start();
+            _pressedAt = p; _moved = false;
             if (line)
             {
                 var (sx, sy) = Snap(p);
@@ -181,7 +185,7 @@ public sealed class PatternView : Control
             InvalidateVisual();
             return;
         }
-        if (_pointers.Count == 0) { _pressedAt = p; _moved = false; _meter.Start(); } else _moved = true;
+        if (_pointers.Count == 0) { _pressedAt = p; _moved = false; } else _moved = true;
         if (_pointers.Count < 2) _pointers[e.Pointer.Id] = p;
         e.Pointer.Capture(this);
     }
@@ -234,7 +238,7 @@ public sealed class PatternView : Control
         base.OnPointerReleased(e);
         if (EndStroke(e.Pointer, true)) return;
         if (!_pointers.Remove(e.Pointer.Id) || _pointers.Count > 0 || _pattern == null) return;
-        if (_moved) { if (_meter.Stop() is { } fps) SpeedMeasured?.Invoke(fps); return; }
+        if (_moved) return;
         var (x, y) = CellAt(_pressedAt);
         if (x >= 0 && y >= 0 && x < _pattern.Width && y < _pattern.Height) CellTapped?.Invoke(x, y);
     }
@@ -325,10 +329,10 @@ public sealed class PatternView : Control
             _layerVersion = _editor.LayerVersion;
             _layer = new StitchLayer(_editor.Pattern, _mode, _highlight);
         }
-        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _layer, _line, _meter, (float)_scale, (float)_ox, (float)_oy));
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _layer, _line, ActualThemeVariant == ThemeVariant.Light ? SceneLook.Light : SceneLook.Dark, (float)_scale, (float)_ox, (float)_oy));
     }
 
-    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, StitchLayer? layer, BackStitch? preview, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
+    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, StitchLayer? layer, BackStitch? preview, SceneLook look, float scale, float ox, float oy) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public bool HitTest(Point p) => bounds.Contains(p);
@@ -339,29 +343,7 @@ public sealed class PatternView : Control
         {
             if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
             using var lease = feature.Lease();
-            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done, layer, preview);
-            meter.Frame();
+            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done, layer, preview, look);
         }
-    }
-
-    /// <summary>Zählt gezeichnete Bilder während einer Bewegung. Pausen ohne Bewegung zählen nicht mit.</summary>
-    private sealed class FrameMeter
-    {
-        private readonly object _lock = new();
-        private long _last; private double _seconds; private int _frames;
-
-        public void Start() { lock (_lock) { _last = 0; _seconds = 0; _frames = 0; } }
-
-        public void Frame()
-        {
-            lock (_lock)
-            {
-                long now = Stopwatch.GetTimestamp();
-                if (_last != 0 && Stopwatch.GetElapsedTime(_last, now).TotalSeconds is var s and < 0.25) { _seconds += s; _frames++; }
-                _last = now;
-            }
-        }
-
-        public double? Stop() { lock (_lock) return _frames >= 10 ? _frames / _seconds : null; }
     }
 }

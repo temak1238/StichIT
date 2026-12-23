@@ -21,6 +21,11 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 
 - **Foto anpassen** ändert nie das gespeicherte Foto, sondern nur Ausschnitt und Tonwerte in den Einstellungen (Dateiversion 5). Vorschau und Umwandlung nutzen dieselbe Tabelle. Helligkeit ist eine Gammakurve, damit Lichter nicht zulaufen.
 
+- **Aufbau der Oberfläche:** drei Schritte, jeder zeigt nur seine Werkzeuge und beginnt mit der Hand. Dateien, PDF und Garnliste ein-/ausblenden liegen hinter ☰, immer ganz links oben. Beim Öffnen geht es bei „Sticken“ weiter, wenn schon Haken da sind, sonst bei „Muster“.
+- **Hell/Dunkel** folgt dem Gerät, bis man umschaltet; danach gilt die gemerkte Wahl. Farben stehen nur in `App.axaml` und `SceneLook`.
+- **Hochkant** liegt die Seitenleiste unter dem Muster. Geprüft werden 1280 × 800 und 1138 × 711, jeweils quer und hochkant (`ViewTests`).
+- **Avalonia-Eigenheiten:** Spalten und Zeilen eines `Grid` einzeln ändern, nie die ganze Liste ersetzen (automatische Spalten bekommen sonst Breite 0). Umordnen nach einer Größenänderung erst nach dem laufenden Layoutdurchgang.
+
 ## Garnverbrauch
 Je Kreuzstich 4,83 Kästchenbreiten Faden (vorn zwei Diagonalen, hinten zwei gerade Stücke), halber Stich die Hälfte, Viertelstich 30 %, Rückstich das Dreifache seiner Länge mit einem Faden. Dazu 20 % Zuschlag. Ein Strang hat 8 m mit 6 Fäden.
 
@@ -41,5 +46,5 @@ Je Kreuzstich 4,83 Kästchenbreiten Faden (vorn zwei Diagonalen, hinten zwei ger
 | 4c | Rückstiche abhaken, Auswahl kopieren und spiegeln | offen |
 | 5a | PDF mit Symbolen und Garnliste samt Verbrauch | fertig |
 | 5b | Austausch per OXS | offen |
-| – | Design: eigener Durchgang, wenn die Funktionen stehen | offen |
+| – | Design: drei Schritte, hell und dunkel, hochkant | fertig |
 | 6 | Text, weitere Garnmarken, Garnvorrat | offen |

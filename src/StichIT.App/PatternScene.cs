@@ -6,6 +6,13 @@ namespace StichIT.App;
 
 public enum ViewMode { Color, Symbol, Both, Photo }
 
+/// <summary>Farben rund ums Muster, passend zum hellen oder dunklen Design.</summary>
+public sealed record SceneLook(SKColor Ground, SKColor RulerText)
+{
+    public static readonly SceneLook Dark = new(new(0x13, 0x15, 0x1A), new(0xD5, 0xDB, 0xE3));
+    public static readonly SceneLook Light = new(new(0xE4, 0xE8, 0xEE), new(0x3A, 0x43, 0x52));
+}
+
 /// <summary>Alles, was zum Zeichnen eines Musters vorbereitet werden kann. Wird im Render-Thread gezeichnet und nach
 /// dem Erzeugen nicht mehr geändert (die Symbolblöcke entstehen dort beim ersten Gebrauch).</summary>
 public sealed class PatternScene
@@ -148,10 +155,11 @@ public sealed class PatternScene
     }
 
     /// <param name="scale">Kästchenbreite in Einheiten der Ansicht.</param>
-    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy, SKImage? done = null, StitchLayer? layer = null, BackStitch? preview = null)
+    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy, SKImage? done = null, StitchLayer? layer = null, BackStitch? preview = null, SceneLook? look = null)
     {
+        look ??= SceneLook.Dark;
         using var paint = new SKPaint();
-        paint.Color = new SKColor(0x16, 0x1A, 0x21);
+        paint.Color = look.Ground;
         canvas.DrawRect(0, 0, width, height, paint);
         paint.Color = SKColors.Black;
         var area = new SKRect(ox, oy, ox + _width * scale, oy + _height * scale);
@@ -179,7 +187,7 @@ public sealed class PatternScene
         layer?.DrawParts(canvas, width, height, scale, ox, oy);
         DrawGrid(canvas, paint, area, scale, ox, oy, x0, x1, y0, y1);
         layer?.DrawLines(canvas, width, height, scale, ox, oy, preview);
-        DrawRulers(canvas, paint, width, height, scale, ox, oy, x0, x1, y0, y1);
+        DrawRulers(canvas, paint, look, width, height, scale, ox, oy, x0, x1, y0, y1);
     }
 
     private SymbolBlock BlockAt(int bx, int by)
@@ -215,15 +223,15 @@ public sealed class PatternScene
 
     private static readonly SKFont RulerFont = new(SKTypeface.Default, 12);
 
-    private static void DrawRulers(SKCanvas canvas, SKPaint paint, float width, float height, float scale, float ox, float oy, int x0, int x1, int y0, int y1)
+    private static void DrawRulers(SKCanvas canvas, SKPaint paint, SceneLook look, float width, float height, float scale, float ox, float oy, int x0, int x1, int y0, int y1)
     {
         const float band = 22;
         int step = 10;
         while (step * scale < 34) step *= step.ToString()[0] == '2' ? 5 : 2;
-        paint.Color = new SKColor(0x16, 0x1A, 0x21);
+        paint.Color = look.Ground;
         canvas.DrawRect(0, 0, width, band, paint);
         canvas.DrawRect(0, band, band + 8, height, paint);
-        paint.Color = new SKColor(0xD5, 0xDB, 0xE3);
+        paint.Color = look.RulerText;
         paint.IsAntialias = true;
         for (int x = (x0 + step - 1) / step * step; x <= x1; x += step)
             if (ox + x * scale > band + 20) canvas.DrawText(x.ToString(), ox + x * scale, 15, SKTextAlign.Center, RulerFont, paint);

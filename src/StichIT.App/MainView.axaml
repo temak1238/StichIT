@@ -2,127 +2,253 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:StichIT.App"
              x:Class="StichIT.App.MainView"
-             Background="#0F1115">
-  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
-    <Border x:Name="Side" Grid.RowSpan="3" Width="310" Background="#1A1F28">
-      <DockPanel x:Name="SidePanel" Margin="12">
-        <StackPanel x:Name="SideTop" DockPanel.Dock="Top" Spacing="6">
-          <!-- links bleibt Platz für ☰ -->
-          <Grid ColumnDefinitions="*,6,*" Margin="50,0,0,0">
-            <Button x:Name="OpenImage" Content="Bild öffnen" Classes="accent" />
-            <Button x:Name="OpenPattern" Grid.Column="2" Content="Muster öffnen" />
-          </Grid>
-          <Grid ColumnDefinitions="*,6,*">
-            <Button x:Name="Save" Content="Speichern" IsEnabled="False" />
-            <Button x:Name="SaveAs" Grid.Column="2" Content="Speichern als" IsEnabled="False" />
-          </Grid>
-          <Button x:Name="Print" Content="PDF und Garnliste" IsEnabled="False" />
-          <StackPanel x:Name="Options" Spacing="4" IsEnabled="False">
-            <Button x:Name="AdjustPhoto" Content="Foto anpassen" />
-            <local:NumberSlider x:Name="WidthInput" Label="Breite in Stichen" Minimum="20" Maximum="999" SliderMaximum="400" Value="150" />
-            <TextBlock x:Name="HeightText" Classes="dim" Margin="0,-6,0,6" />
-            <local:NumberSlider x:Name="ColorsInput" Label="Höchstzahl Farben" Minimum="2" Maximum="60" SliderMaximum="60" Value="25" />
-            <CheckBox x:Name="Smooth" Content="Einzelne Stiche glätten" IsChecked="True" />
+             Background="{DynamicResource Ground}" Foreground="{DynamicResource Text}">
+  <Grid RowDefinitions="64,*">
+    <!-- Kopfleiste -->
+    <Border Background="{DynamicResource Panel}">
+      <Grid x:Name="Header" ColumnDefinitions="*,Auto,*" Margin="8,0,12,0">
+        <Grid ColumnDefinitions="Auto,*">
+          <Button x:Name="MenuButton" Classes="icon" ToolTip.Tip="Menü" AutomationProperties.Name="Menü">
+            <local:StrokeIcon Kind="menu" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Width="270" Spacing="2">
+              <Button x:Name="OpenImage" Classes="menu">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="photo" /><TextBlock Text="Bild öffnen" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button x:Name="OpenPattern" Classes="menu">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="grid" /><TextBlock Text="Muster öffnen" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+                  <Separator />
+              <Button x:Name="Save" Classes="menu" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="save" /><TextBlock Text="Speichern" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button x:Name="SaveAs" Classes="menu" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="save" /><TextBlock Text="Speichern als …" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button x:Name="Print" Classes="menu" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="pdf" /><TextBlock Text="PDF und Garnliste" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+                  <Separator />
+              <Button x:Name="ToggleSide" Classes="menu">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="side" /><TextBlock x:Name="ToggleSideText" Text="Seitenleiste ausblenden" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+              <Button x:Name="ResetProgress" Classes="menu" IsEnabled="False">
+                <StackPanel Orientation="Horizontal" Spacing="12"><local:StrokeIcon Kind="clear" /><TextBlock Text="Alle Haken entfernen" VerticalAlignment="Center" /></StackPanel>
+              </Button>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <StackPanel x:Name="TitlePanel" Grid.Column="1" VerticalAlignment="Center" Margin="8,0" IsVisible="False">
+            <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="SavedText" Classes="dim" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
           </StackPanel>
-          <StackPanel x:Name="LockedPanel" Spacing="6" IsVisible="False">
-            <TextBlock x:Name="LockedText" Classes="dim" />
-            <Button x:Name="Reconvert" Content="Größe und Farben ändern" />
+        </Grid>
+        <Border Grid.Column="1" Background="{DynamicResource Seg}" CornerRadius="14" Padding="4" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+          <RadioButton x:Name="StepPhoto" GroupName="Step" Classes="step" Theme="{StaticResource {x:Type ToggleButton}}" IsChecked="True">
+            <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="1" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" /><TextBlock Text="Foto" /></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="StepPattern" GroupName="Step" Classes="step" Theme="{StaticResource {x:Type ToggleButton}}" IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="2" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" /><TextBlock Text="Muster" /></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="StepStitch" GroupName="Step" Classes="step" Theme="{StaticResource {x:Type ToggleButton}}" IsEnabled="False">
+            <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="3" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" /><TextBlock Text="Sticken" /></StackPanel>
+          </RadioButton>
           </StackPanel>
-          <Grid ColumnDefinitions="Auto,*">
-            <TextBlock Text="Stoff" VerticalAlignment="Center" Margin="0,0,10,0" />
-            <ComboBox x:Name="Fabric" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="40" />
-          </Grid>
-          <TextBlock x:Name="SizeText" Classes="dim" />
-          <StackPanel x:Name="ProgressPanel" Spacing="6" IsVisible="False">
-            <TextBlock x:Name="ProgressText" Classes="head" TextWrapping="Wrap" />
-            <ProgressBar x:Name="ProgressLine" Minimum="0" Maximum="1" Height="8" />
-            <Button x:Name="ResetProgress" Content="Alle Haken entfernen" />
+        </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <StackPanel x:Name="WorkButtons" Orientation="Horizontal" IsEnabled="False" Opacity="0">
+            <Button x:Name="Undo" Classes="icon" ToolTip.Tip="Rückgängig" AutomationProperties.Name="Rückgängig" IsEnabled="False"><local:StrokeIcon Kind="undo" /></Button>
+            <Button x:Name="Redo" Classes="icon" ToolTip.Tip="Wiederholen" AutomationProperties.Name="Wiederholen" IsEnabled="False"><local:StrokeIcon Kind="redo" /></Button>
+            <Button x:Name="ViewButton" Classes="icon" ToolTip.Tip="Ansicht" AutomationProperties.Name="Ansicht">
+              <local:StrokeIcon Kind="eye" />
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <ListBox x:Name="ModeBox" Width="190" SelectedIndex="2" Background="Transparent" AutomationProperties.Name="Ansicht">
+                    <ListBoxItem Content="Farbe" MinHeight="44" />
+                    <ListBoxItem Content="Symbole" MinHeight="44" />
+                    <ListBoxItem Content="Beides" MinHeight="44" />
+                    <ListBoxItem x:Name="ModePhoto" Content="Foto" IsEnabled="False" MinHeight="44" />
+                  </ListBox>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button x:Name="FitButton" Classes="icon" ToolTip.Tip="Einpassen" AutomationProperties.Name="Einpassen"><local:StrokeIcon Kind="fit" /></Button>
           </StackPanel>
-          <TextBlock x:Name="ListHead" Classes="head" Text="Garne" />
-          <Grid ColumnDefinitions="*,6,*">
-            <Button x:Name="AddThread" Content="Garn dazu" IsEnabled="False" />
-            <Button x:Name="ReplaceThread" Grid.Column="2" Content="Garn ersetzen" IsEnabled="False" />
-          </Grid>
+          <Button x:Name="ThemeButton" Classes="icon" ToolTip.Tip="Hell oder dunkel" AutomationProperties.Name="Hell oder dunkel"><local:StrokeIcon x:Name="ThemeIcon" Kind="sun" /></Button>
         </StackPanel>
-        <ListBox x:Name="ColorList" Background="Transparent" SelectionMode="Single,Toggle" Margin="0,4,0,0">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:ColorRow">
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                <Border Width="34" Height="24" CornerRadius="4" Background="{Binding Brush}" BorderBrush="#55FFFFFF" BorderThickness="1" />
-                <TextBlock Grid.Column="1" Text="{Binding Symbol}" Width="30" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" />
-                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding Count}" VerticalAlignment="Center" Classes="dim" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
+      </Grid>
     </Border>
 
-    <WrapPanel x:Name="Toolbar" Grid.Column="1" Margin="8,10,8,4">
-      <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" IsChecked="True" />
-      <RadioButton x:Name="ToolMark" Content="Abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <RadioButton x:Name="ToolPaint" Content="Malen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <RadioButton x:Name="ToolLine" Content="Rückstich" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <RadioButton x:Name="ToolErase" Content="Radieren" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <RadioButton x:Name="ToolFill" Content="Füllen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <RadioButton x:Name="ToolPick" Content="Pipette" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
-      <StackPanel Orientation="Horizontal" Spacing="3" Margin="5,2,8,2">
-        <Button x:Name="Undo" Width="48" IsEnabled="False" ToolTip.Tip="Rückgängig" AutomationProperties.Name="Rückgängig">
-          <PathIcon Width="20" Height="16" Data="M9,4 L3,10 L9,16 L9,12 C14,12 17,14 19,19 C19,12 15,8 9,8 Z" />
-        </Button>
-        <Button x:Name="Redo" Width="48" IsEnabled="False" ToolTip.Tip="Wiederholen" AutomationProperties.Name="Wiederholen">
-          <PathIcon Width="20" Height="16" Data="M15,4 L21,10 L15,16 L15,12 C10,12 7,14 5,19 C5,12 9,8 15,8 Z" />
-        </Button>
-      </StackPanel>
-      <ComboBox x:Name="ModeBox" Width="116" MinHeight="44" Margin="0,2,8,2" SelectedIndex="2" AutomationProperties.Name="Ansicht">
-        <ComboBoxItem Content="Farbe" />
-        <ComboBoxItem Content="Symbole" />
-        <ComboBoxItem Content="Beides" />
-        <ComboBoxItem x:Name="ModePhoto" Content="Foto" IsEnabled="False" />
-      </ComboBox>
-      <Button x:Name="FitButton" Content="Einpassen" Margin="0,2" />
-    </WrapPanel>
+    <!-- Quer: Seitenleiste links; hochkant liegt sie unter dem Muster (siehe Arrange) -->
+    <Grid x:Name="Body" Grid.Row="1" ColumnDefinitions="276,*" RowDefinitions="*,0">
+      <Border x:Name="Side" Background="{DynamicResource Panel}" Padding="12,14,12,0" IsVisible="False">
+        <Panel>
+          <!-- Schritt 1: Einstellungen -->
+          <ScrollViewer x:Name="PhotoSide">
+            <StackPanel Spacing="12" Margin="6,0,6,12">
+              <StackPanel x:Name="LockedPanel" Spacing="10" IsVisible="False">
+                <TextBlock x:Name="LockedText" Classes="dim" FontSize="14" />
+                <Button x:Name="Reconvert" Content="Größe und Farben ändern" Classes="accent" />
+              </StackPanel>
+              <WrapPanel x:Name="Options" ItemWidth="240" IsEnabled="False">
+                <local:NumberSlider x:Name="BrightnessInput" Label="Helligkeit" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" Margin="0,0,4,8" />
+                <local:NumberSlider x:Name="ContrastInput" Label="Kontrast" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" Margin="0,0,4,8" />
+                <local:NumberSlider x:Name="WidthInput" Label="Breite in Stichen" Minimum="20" Maximum="999" SliderMaximum="400" Value="150" Margin="0,0,4,8" />
+                <local:NumberSlider x:Name="ColorsInput" Label="Höchstens Farben" Minimum="2" Maximum="60" SliderMaximum="60" Value="25" Margin="0,0,4,8" />
+                <CheckBox x:Name="Smooth" Content="Einzelne Stiche glätten" IsChecked="True" FontSize="15" FontWeight="SemiBold" Margin="0,4,4,4" />
+                <Button x:Name="AdjustReset" Content="Bild zurücksetzen" VerticalAlignment="Center" Margin="0,2,4,2" />
+              </WrapPanel>
+              <Grid ColumnDefinitions="Auto,*" x:Name="FabricRow" Width="236" HorizontalAlignment="Left">
+                <TextBlock Text="Stoff" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ComboBox x:Name="Fabric" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="46" />
+              </Grid>
+            </StackPanel>
+          </ScrollViewer>
 
-    <Panel Grid.Row="1" Grid.Column="1">
-      <local:PatternView x:Name="View" />
-      <TextBlock x:Name="Hint" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" TextAlignment="Center"
-                 Text="Öffne ein Bild, um daraus ein Stickmuster zu machen." />
-      <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Top" />
-    </Panel>
+          <!-- Schritt 2 und 3: Garne -->
+          <DockPanel x:Name="ThreadSide" IsVisible="False">
+            <StackPanel x:Name="PatternHead" DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="*,Auto" Margin="8,0">
+                <TextBlock x:Name="ListHead" FontSize="20" FontWeight="Bold" />
+                <TextBlock x:Name="ListTotal" Grid.Column="1" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+              </Grid>
+              <Grid ColumnDefinitions="*,8,*">
+                <Button x:Name="AddThread" Padding="4,0"><StackPanel Orientation="Horizontal" Spacing="6"><local:StrokeIcon Kind="plus" Width="18" Height="18" /><TextBlock Text="Garn dazu" /></StackPanel></Button>
+                <Button x:Name="ReplaceThread" Grid.Column="2" Padding="4,0" IsEnabled="False"><StackPanel Orientation="Horizontal" Spacing="6"><local:StrokeIcon Kind="swap" Width="18" Height="18" /><TextBlock Text="Ersetzen" /></StackPanel></Button>
+              </Grid>
+            </StackPanel>
+            <StackPanel x:Name="ProgressPanel" DockPanel.Dock="Top" Spacing="8" Margin="8,0,8,10" IsVisible="False">
+              <Grid ColumnDefinitions="Auto,*">
+                <TextBlock x:Name="ProgressPercent" FontSize="28" FontWeight="Bold" />
+                <TextBlock x:Name="ProgressText" Grid.Column="1" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+              </Grid>
+              <ProgressBar x:Name="ProgressLine" Minimum="0" Maximum="1" Height="8" MinWidth="0" CornerRadius="4" Foreground="{DynamicResource Ok}" Background="{DynamicResource Track}" />
+            </StackPanel>
+            <ListBox x:Name="ColorList" Background="Transparent" SelectionMode="Single,Toggle" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemWidth="250" /></ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem"><Setter Property="Padding" Value="8,0,10,0" /><Setter Property="Height" Value="48" /></Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:ColorRow">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Width="40" Height="32" CornerRadius="6" Background="{Binding Brush}" BorderBrush="#40808080" BorderThickness="1">
+                      <TextBlock Text="{Binding Symbol}" Foreground="{Binding Ink}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,6,0" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Count}" VerticalAlignment="Center" Classes="dim" Classes.done="{Binding Finished}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Panel>
+      </Border>
 
-    <!-- Feste Höhe, damit das Muster beim Wechsel des Werkzeugs nicht springt -->
-    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Height="48" Margin="10,0">
-      <Panel VerticalAlignment="Center">
-        <ComboBox x:Name="ShapeBox" Width="190" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Stichart">
-          <ComboBoxItem Content="Ganzer Stich" />
-          <ComboBoxItem Content="Halber Stich /" />
-          <ComboBoxItem Content="Halber Stich \" />
-          <ComboBoxItem Content="Viertelstich" />
-        </ComboBox>
-        <ComboBox x:Name="EraseBox" Width="230" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Was radieren">
-          <ComboBoxItem Content="Kreuz- und Teilstiche" />
-          <ComboBoxItem Content="Rückstiche" />
-        </ComboBox>
-        <ComboBox x:Name="SnapBox" Width="230" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Einrasten">
-          <ComboBoxItem Content="Nur an Ecken" />
-          <ComboBoxItem Content="Auch an halben Kästchen" />
-        </ComboBox>
+      <Panel x:Name="Main" Grid.Column="1">
+        <!-- Start -->
+        <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Width="320">
+          <TextBlock Text="Aus einem Foto wird ein Stickmuster" FontSize="24" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10" />
+          <Button x:Name="WelcomeImage" Content="Bild öffnen" Classes="accent" MinHeight="54" FontSize="17" />
+          <Button x:Name="WelcomePattern" Content="Gespeichertes Muster öffnen" Background="{DynamicResource Panel}" MinHeight="54" FontSize="17" />
+        </StackPanel>
+
+        <!-- Schritt 1: Foto und Vorschau -->
+        <Grid x:Name="PhotoMain" RowDefinitions="*,Auto" Margin="16,12,16,16" IsVisible="False">
+          <Grid x:Name="PhotoPair" ColumnDefinitions="*,16,*" RowDefinitions="*,0,0">
+            <DockPanel x:Name="CropCard">
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="4,0,4,2">
+                <TextBlock Text="Foto" FontSize="17" FontWeight="Bold" />
+                <TextBlock x:Name="CropHint" Grid.Column="1" Classes="dim" HorizontalAlignment="Right" VerticalAlignment="Center" Text="Rahmen ziehen zum Zuschneiden" TextWrapping="NoWrap" />
+              </Grid>
+              <Panel>
+                <local:CropView x:Name="Crop" />
+                <TextBlock x:Name="NoPhoto" Classes="dim" FontSize="15" Text="Zu diesem Muster ist kein Foto gespeichert." HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+              </Panel>
+            </DockPanel>
+            <DockPanel x:Name="PreviewCard" Grid.Column="2">
+              <TextBlock DockPanel.Dock="Top" Text="So wird es gestickt" FontSize="17" FontWeight="Bold" Margin="4,0,4,2" />
+              <local:PatternView x:Name="Preview" Mode="Color" />
+            </DockPanel>
+          </Grid>
+          <Border Grid.Row="1" Background="{DynamicResource Panel}" CornerRadius="16" Padding="22,14,16,14" Margin="0,12,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <WrapPanel VerticalAlignment="Center">
+                <StackPanel Margin="0,0,34,0"><TextBlock x:Name="InfoStitches" FontSize="21" FontWeight="Bold" /><TextBlock Text="Stiche" Classes="dim" /></StackPanel>
+                <StackPanel Margin="0,0,34,0"><TextBlock x:Name="InfoThreads" FontSize="21" FontWeight="Bold" /><TextBlock Text="Garne" Classes="dim" /></StackPanel>
+                <StackPanel><TextBlock x:Name="SizeText" FontSize="21" FontWeight="Bold" /><TextBlock Text="fertig gestickt" Classes="dim" /></StackPanel>
+              </WrapPanel>
+              <Button x:Name="NextStep" Grid.Column="1" Content="Weiter zum Muster" Classes="accent" MinHeight="52" Padding="24,0" FontSize="16" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Schritt 2 und 3: Muster mit schwebender Werkzeugleiste -->
+        <Panel x:Name="WorkMain" IsVisible="False">
+          <local:PatternView x:Name="View" BottomSpace="84" />
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Spacing="8" Margin="8,0,8,16">
+            <Border x:Name="ExtraBar" Classes="float" Padding="5" IsVisible="False">
+              <Panel>
+                <ListBox x:Name="ShapeBox" Classes="seg" SelectedIndex="0" AutomationProperties.Name="Stichart">
+                  <ListBoxItem Content="Ganzer Stich" /><ListBoxItem Content="Halb /" /><ListBoxItem Content="Halb \" /><ListBoxItem Content="Viertel" />
+                </ListBox>
+                <ListBox x:Name="EraseBox" Classes="seg" SelectedIndex="0" AutomationProperties.Name="Was radieren">
+                  <ListBoxItem Content="Kreuz- und Teilstiche" /><ListBoxItem Content="Rückstiche" />
+                </ListBox>
+                <ListBox x:Name="SnapBox" Classes="seg" SelectedIndex="0" AutomationProperties.Name="Einrasten">
+                  <ListBoxItem Content="Nur an Ecken" /><ListBoxItem Content="Auch an halben Kästchen" />
+                </ListBox>
+              </Panel>
+            </Border>
+            <!-- Auf schmalen Bildschirmen etwas kleiner statt abgeschnitten -->
+            <Viewbox StretchDirection="DownOnly">
+            <Border Classes="float">
+              <StackPanel x:Name="Toolbar" Orientation="Horizontal" Spacing="4">
+            <RadioButton x:Name="ToolHand" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" IsChecked="True">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="hand" /><TextBlock Text="Hand" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolMark" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="check" /><TextBlock x:Name="MarkText" Text="Abhaken" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolPaint" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="pen" /><TextBlock Text="Malen" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolLine" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="line" /><TextBlock Text="Rückstich" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolErase" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="erase" /><TextBlock Text="Radieren" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolFill" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="fill" /><TextBlock Text="Füllen" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ToolPick" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:StrokeIcon Kind="drop" /><TextBlock Text="Pipette" VerticalAlignment="Center" /></StackPanel>
+            </RadioButton>
+              </StackPanel>
+            </Border>
+            </Viewbox>
+          </StackPanel>
+        </Panel>
+        <!-- Hinweis, verschwindet von selbst -->
+        <Border x:Name="StatusPill" Classes="float" Padding="18,10" MaxWidth="640" Margin="12,32,12,0" VerticalAlignment="Top" IsHitTestVisible="False" IsVisible="False">
+          <TextBlock x:Name="Status" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
+        </Border>
+        <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Top" />
       </Panel>
-      <TextBlock x:Name="Status" Grid.Column="1" Classes="dim" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis" />
-      <TextBlock x:Name="Speed" Grid.Column="2" Classes="dim" VerticalAlignment="Center" Margin="10,0,0,0" />
     </Grid>
 
-    <!-- Immer an derselben Stelle ganz links, ob das Menü offen ist oder nicht -->
-    <Button x:Name="ToggleSide" Grid.ColumnSpan="2" Grid.RowSpan="3" Content="☰" Width="44" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
-            ToolTip.Tip="Menü auf- und zuklappen" AutomationProperties.Name="Menü" />
-
     <!-- Rückfrage, liegt über allem -->
-    <Border x:Name="AskPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
-      <Border Background="#1A1F28" CornerRadius="10" Padding="20" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <StackPanel Spacing="14">
+    <Border x:Name="AskPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
+      <Border Classes="dialog" MaxWidth="480" VerticalAlignment="Center">
+        <StackPanel Spacing="16">
           <TextBlock x:Name="AskText" TextWrapping="Wrap" FontSize="16" />
-          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
             <Button x:Name="AskPrimary" Classes="accent" MinWidth="120" />
             <Button x:Name="AskSecondary" MinWidth="120" />
             <Button x:Name="AskCancel" Content="Abbrechen" MinWidth="120" />
@@ -131,48 +257,27 @@
       </Border>
     </Border>
 
-    <!-- Foto anpassen -->
-    <Border x:Name="AdjustPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#0F1115" IsVisible="False">
-      <Grid RowDefinitions="*,Auto">
-        <local:CropView x:Name="Crop" />
-        <Border Grid.Row="1" Background="#1A1F28" Padding="16,10">
-          <StackPanel MaxWidth="900" Spacing="6">
-            <TextBlock x:Name="AdjustInfo" Classes="dim" />
-            <Grid ColumnDefinitions="*,24,*">
-              <local:NumberSlider x:Name="BrightnessInput" Label="Helligkeit" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" />
-              <local:NumberSlider x:Name="ContrastInput" Grid.Column="2" Label="Kontrast" Minimum="-100" Maximum="100" SliderMaximum="100" Value="0" />
-            </Grid>
-            <Grid ColumnDefinitions="*,6,*,6,*">
-              <Button x:Name="AdjustApply" Content="Übernehmen" Classes="accent" />
-              <Button x:Name="AdjustReset" Grid.Column="2" Content="Zurücksetzen" />
-              <Button x:Name="AdjustCancel" Grid.Column="4" Content="Abbrechen" />
-            </Grid>
-          </StackPanel>
-        </Border>
-      </Grid>
-    </Border>
-
     <!-- PDF -->
-    <Border x:Name="PrintPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
-      <Border Background="#1A1F28" CornerRadius="10" Padding="20" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <StackPanel Spacing="8">
-          <TextBlock Text="PDF erstellen" FontSize="16" FontWeight="SemiBold" />
-          <ComboBox x:Name="PrintContent" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Inhalt">
+    <Border x:Name="PrintPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
+      <Border Classes="dialog" Width="420" VerticalAlignment="Center">
+        <StackPanel Spacing="10">
+          <TextBlock Text="PDF erstellen" FontSize="18" FontWeight="Bold" />
+          <ComboBox x:Name="PrintContent" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="46" AutomationProperties.Name="Inhalt">
             <ComboBoxItem Content="Muster und Garnliste" />
             <ComboBoxItem Content="Nur Garnliste (Einkaufszettel)" />
           </ComboBox>
-          <ComboBox x:Name="PrintColor" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Darstellung">
+          <ComboBox x:Name="PrintColor" SelectedIndex="0" HorizontalAlignment="Stretch" MinHeight="46" AutomationProperties.Name="Darstellung">
             <ComboBoxItem Content="Farbig mit Symbolen" />
             <ComboBoxItem Content="Schwarz-weiß mit Symbolen" />
           </ComboBox>
-          <ComboBox x:Name="PrintSize" SelectedIndex="1" HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="Kästchengröße">
+          <ComboBox x:Name="PrintSize" SelectedIndex="1" HorizontalAlignment="Stretch" MinHeight="46" AutomationProperties.Name="Kästchengröße">
             <ComboBoxItem Content="Kleine Kästchen (2,5 mm)" />
             <ComboBoxItem Content="Mittlere Kästchen (3,3 mm)" />
             <ComboBoxItem Content="Große Kästchen (4,4 mm)" />
           </ComboBox>
           <local:NumberSlider x:Name="PrintStrands" Label="Fäden in der Nadel" Minimum="1" Maximum="6" SliderMaximum="6" Value="2" />
           <TextBlock x:Name="PrintInfo" Classes="dim" />
-          <Grid ColumnDefinitions="*,6,*">
+          <Grid ColumnDefinitions="*,8,*">
             <Button x:Name="PrintStart" Content="Erstellen" Classes="accent" />
             <Button x:Name="PrintCancel" Grid.Column="2" Content="Abbrechen" />
           </Grid>
@@ -181,18 +286,18 @@
     </Border>
 
     <!-- Garn aussuchen -->
-    <Border x:Name="PickPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
-      <Border Background="#1A1F28" CornerRadius="10" Padding="16" Width="420" Margin="0,20" HorizontalAlignment="Center">
+    <Border x:Name="PickPanel" Grid.RowSpan="2" Classes="shade" IsVisible="False">
+      <Border Classes="dialog" Width="420" Margin="0,20">
         <DockPanel>
-          <TextBlock x:Name="PickTitle" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBox x:Name="PickSearch" DockPanel.Dock="Top" PlaceholderText="DMC-Nummer suchen" MinHeight="44" VerticalContentAlignment="Center" Margin="0,10" />
-          <Button x:Name="PickCancel" DockPanel.Dock="Bottom" Content="Abbrechen" Margin="0,10,0,0" />
+          <TextBlock x:Name="PickTitle" DockPanel.Dock="Top" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" />
+          <TextBox x:Name="PickSearch" DockPanel.Dock="Top" PlaceholderText="DMC-Nummer suchen" MinHeight="46" VerticalContentAlignment="Center" Margin="0,12" />
+          <Button x:Name="PickCancel" DockPanel.Dock="Bottom" Content="Abbrechen" Margin="0,12,0,0" />
           <ListBox x:Name="PickList" Background="Transparent">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:ThreadRow">
                 <Grid ColumnDefinitions="Auto,*,Auto">
-                  <Border Width="70" Height="30" CornerRadius="4" Background="{Binding Brush}" BorderBrush="#55FFFFFF" BorderThickness="1" />
-                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" Margin="14,0" />
+                  <Border Width="70" Height="32" CornerRadius="6" Background="{Binding Brush}" BorderBrush="#40808080" BorderThickness="1" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0" />
                   <TextBlock Grid.Column="2" Text="{Binding Note}" VerticalAlignment="Center" Classes="dim" />
                 </Grid>
               </DataTemplate>

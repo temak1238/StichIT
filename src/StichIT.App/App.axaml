@@ -1,35 +1,224 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:StichIT.App"
              x:Class="StichIT.App.App"
-             RequestedThemeVariant="Dark">
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Ground" Color="#13151A" />
+          <SolidColorBrush x:Key="Panel" Color="#1B1E25" />
+          <SolidColorBrush x:Key="Seg" Color="#101216" />
+          <SolidColorBrush x:Key="Text" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="Muted" Color="#AEB6C4" />
+          <SolidColorBrush x:Key="Off" Color="#6D7583" />
+          <SolidColorBrush x:Key="Acc" Color="#7FA6FF" />
+          <SolidColorBrush x:Key="AccHover" Color="#94B4FF" />
+          <SolidColorBrush x:Key="OnAcc" Color="#0E1526" />
+          <SolidColorBrush x:Key="Sel" Color="#2A3550" />
+          <SolidColorBrush x:Key="Btn" Color="#2A2F39" />
+          <SolidColorBrush x:Key="BtnHover" Color="#353B47" />
+          <SolidColorBrush x:Key="Track" Color="#313641" />
+          <SolidColorBrush x:Key="Ok" Color="#7FD39B" />
+          <SolidColorBrush x:Key="Field" Color="#101216" />
+          <SolidColorBrush x:Key="Edge" Color="#5C6473" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#2A2F39" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#353B47" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#353B47" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#2A2F39" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#6D7583" />
+          <SolidColorBrush x:Key="AccentButtonBackground" Color="#7FA6FF" />
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#94B4FF" />
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#94B4FF" />
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#0E1526" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#0E1526" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#0E1526" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#353B47" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#353B47" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="Transparent" />
+          <SolidColorBrush x:Key="ToggleButtonForeground" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundPointerOver" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundPressed" Color="#EEF1F6" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundDisabled" Color="#6D7583" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#7FA6FF" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#94B4FF" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#94B4FF" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#0E1526" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#0E1526" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#0E1526" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#0E1526" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#0E1526" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#0E1526" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Ground" Color="#E4E8EE" />
+          <SolidColorBrush x:Key="Panel" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Seg" Color="#E9ECF1" />
+          <SolidColorBrush x:Key="Text" Color="#1A1F29" />
+          <SolidColorBrush x:Key="Muted" Color="#566072" />
+          <SolidColorBrush x:Key="Off" Color="#8D96A4" />
+          <SolidColorBrush x:Key="Acc" Color="#2B59C8" />
+          <SolidColorBrush x:Key="AccHover" Color="#3E6BD9" />
+          <SolidColorBrush x:Key="OnAcc" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Sel" Color="#E1E9FB" />
+          <SolidColorBrush x:Key="Btn" Color="#E9ECF1" />
+          <SolidColorBrush x:Key="BtnHover" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="Track" Color="#DCE1E9" />
+          <SolidColorBrush x:Key="Ok" Color="#1F7443" />
+          <SolidColorBrush x:Key="Field" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Edge" Color="#8A93A2" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#E9ECF1" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#E9ECF1" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#8D96A4" />
+          <SolidColorBrush x:Key="AccentButtonBackground" Color="#2B59C8" />
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#3E6BD9" />
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#3E6BD9" />
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="Transparent" />
+          <SolidColorBrush x:Key="ToggleButtonForeground" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundPointerOver" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundPressed" Color="#1A1F29" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundDisabled" Color="#8D96A4" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#2B59C8" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#3E6BD9" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#3E6BD9" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFFFFF" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#5B8DEF" RegionColor="#0F1115" />
+        <ColorPaletteResources x:Key="Dark" Accent="#7FA6FF" RegionColor="#13151A" />
+        <ColorPaletteResources x:Key="Light" Accent="#2B59C8" RegionColor="#FFFFFF" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <!-- Fingertaugliche Größen -->
     <Style Selector="Button">
-      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="MinHeight" Value="46" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="15" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="RadioButton">
-      <Setter Property="VerticalAlignment" Value="Center" />
+    <!-- Symbolknopf ohne Fläche -->
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.icon /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BtnHover}" />
+    </Style>
+    <!-- Eintrag im Menü -->
+    <Style Selector="Button.menu">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector="Button.menu /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.menu:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BtnHover}" />
+    </Style>
+    <Style Selector="RadioButton.step">
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Padding" Value="18,0" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="RadioButton.tool">
-      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Height" Value="52" />
       <Setter Property="Padding" Value="14,0" />
-    </Style>
-    <Style Selector="TextBlock.head">
+      <Setter Property="FontSize" Value="16" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,10,0,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.float">
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
+      <Setter Property="CornerRadius" Value="17" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <!-- Liste als Umschalter nebeneinander -->
+    <Style Selector="ListBox.seg">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="4" />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ListBox.seg ListBoxItem">
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sel}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Sel}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="#9AA4B2" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.done">
+      <Setter Property="Foreground" Value="{DynamicResource Ok}" />
+    </Style>
+    <Style Selector="Border.shade">
+      <Setter Property="Background" Value="#A0000000" />
+    </Style>
+    <Style Selector="Border.dialog">
+      <Setter Property="Background" Value="{DynamicResource Panel}" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="20" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
   </Application.Styles>
 </Application>

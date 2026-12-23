@@ -2,19 +2,26 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 
 namespace StichIT.App;
 
 public partial class App : Application
 {
+    /// <summary>Gezeigtes Design (true = dunkel), für Teile außerhalb von Avalonia wie die Android-Statusleiste.</summary>
+    public static event Action<bool>? DarkChanged;
+    public static bool IsDark { get; private set; }
+    internal static void ReportTheme(bool dark) { IsDark = dark; DarkChanged?.Invoke(dark); }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
+        RequestedThemeVariant = StateStore.ForApp().DarkTheme switch { true => ThemeVariant.Dark, false => ThemeVariant.Light, _ => ThemeVariant.Default };
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var view = new MainView(StateStore.ForApp());
-            desktop.MainWindow = new Window { Title = "StichIT", Width = 1200, Height = 760, MinWidth = 700, MinHeight = 480, Content = view };
+            desktop.MainWindow = new Window { Title = "StichIT", Width = 1200, Height = 760, MinWidth = 860, MinHeight = 560, Content = view };
             view.Start(desktop.Args is [var file, ..] ? file : null);
             desktop.MainWindow.Closing += (_, _) => view.SaveState();
         }

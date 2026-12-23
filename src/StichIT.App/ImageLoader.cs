@@ -44,6 +44,15 @@ public static class ImageLoader
         return (new RgbaImage(info.Width, info.Height, bytes), image);
     }
 
+    /// <summary>Verkleinertes, gedrehtes Bild ohne Aufnahmedaten (Ort, Kamera) als Datei.</summary>
+    public static byte[] Pack(RgbaImage pixels, SKImage image)
+    {
+        bool opaque = true;
+        for (int i = 3; i < pixels.Pixels.Length && opaque; i += 4) opaque = pixels.Pixels[i] == 255;
+        using var data = image.Encode(opaque ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Webp, 90);
+        return data.ToArray();
+    }
+
     // w, h = Größe vor dem Drehen
     private static SKMatrix Orientation(SKEncodedOrigin o, int w, int h) => o switch
     {

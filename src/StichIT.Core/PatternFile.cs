@@ -8,15 +8,22 @@ namespace StichIT.Core;
 public static class PatternFile
 {
     public const string Extension = ".stichit";
-    // 1: Muster; 2: dazu der Fortschritt. Ohne Fortschritt bleibt es bei 1, damit ältere Versionen die Datei lesen.
-    private const int CurrentVersion = 2;
-    private const long MaxJson = 32 * 1024 * 1024;
+    // 1: Muster; 2: dazu der Fortschritt; 3: dazu das Foto. Geschrieben wird die kleinste passende,
+    // damit ältere Versionen möglichst viele Dateien lesen.
+    private const int CurrentVersion = 3;
+    private const long MaxJson = 64 * 1024 * 1024;
 
     public static void Save(Pattern p, Stream target)
     {
-        var dto = new FileDto(p.Done.Contains(true) ? CurrentVersion : 1, p.Width, p.Height,
-            p.Colors.Select(c => new ColorDto(c.Thread.Id, c.Symbol.ToString())).ToArray(),
-            p.Cells, p.PartStitches.ToArray(), p.BackStitches.ToArray(), PackDone(p));
+        // Verborgene Plätze weglassen, die übrigen rücken auf
+        var map = new byte[256];
+        Array.Fill(map, Pattern.Empty);
+        byte next = 0;
+        for (int i = 0; i < p.Colors.Count; i++) if (!p.Colors[i].Hidden) map[i] = next++;
+        var dto = new FileDto(p.Source != null ? 3 : p.Done.Contains(true) ? 2 : 1, p.Width, p.Height,
+            p.Colors.Where(c => !c.Hidden).Select(c => new ColorDto(c.Thread.Id, c.Symbol.ToString())).ToArray(),
+            Array.ConvertAll(p.Cells, c => map[c]),
+            p.PartStitches.Select(s => s with { Color = map[s.Color] }).ToArray(), p.BackStitches.Select(s => s with { Color = map[s.Color] }).ToArray(), PackDone(p), p.Source);
         using var gz = new GZipStream(target, CompressionLevel.Optimal, leaveOpen: true);
         JsonSerializer.Serialize(gz, dto, FileJson.Default.FileDto);
     }
@@ -64,6 +71,7 @@ public static class PatternFile
             if (done.Length != (p.Cells.Length + 7) / 8) throw new InvalidDataException("Der Fortschritt passt nicht zum Muster.");
             for (int i = 0; i < p.Done.Length; i++) p.Done[i] = (done[i / 8] >> i % 8 & 1) != 0 && p.Cells[i] != Pattern.Empty;
         }
+        p.Source = dto.Source;
         return p;
     }
 
@@ -78,7 +86,7 @@ public static class PatternFile
 }
 
 internal sealed record ColorDto(string Dmc, string Symbol);
-internal sealed record FileDto(int Version, int Width, int Height, ColorDto[] Colors, byte[] Cells, PartStitch[]? Parts, BackStitch[]? Backs, byte[]? Done);
+internal sealed record FileDto(int Version, int Width, int Height, ColorDto[] Colors, byte[] Cells, PartStitch[]? Parts, BackStitch[]? Backs, byte[]? Done, PatternSource? Source);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(FileDto))]

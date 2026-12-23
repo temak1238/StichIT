@@ -21,18 +21,25 @@
             <local:NumberSlider x:Name="ColorsInput" Label="Höchstzahl Farben" Minimum="2" Maximum="60" SliderMaximum="60" Value="25" />
             <CheckBox x:Name="Smooth" Content="Einzelne Stiche glätten" IsChecked="True" />
           </StackPanel>
+          <StackPanel x:Name="LockedPanel" Spacing="6" IsVisible="False">
+            <TextBlock x:Name="LockedText" Classes="dim" />
+            <Button x:Name="Reconvert" Content="Größe und Farben ändern" />
+          </StackPanel>
           <Grid ColumnDefinitions="Auto,*">
             <TextBlock Text="Stoff" VerticalAlignment="Center" Margin="0,0,10,0" />
             <ComboBox x:Name="Fabric" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="40" />
           </Grid>
           <TextBlock x:Name="SizeText" Classes="dim" />
-          <StackPanel x:Name="ProgressPanel" Spacing="4" IsVisible="False">
+          <StackPanel x:Name="ProgressPanel" Spacing="6" IsVisible="False">
             <TextBlock x:Name="ProgressText" Classes="head" TextWrapping="Wrap" />
             <ProgressBar x:Name="ProgressLine" Minimum="0" Maximum="1" Height="8" />
-            <TextBlock Classes="dim" Text="Größe und Farben sind gesperrt, solange Stiche abgehakt sind." />
             <Button x:Name="ResetProgress" Content="Alle Haken entfernen" />
           </StackPanel>
           <TextBlock x:Name="ListHead" Classes="head" Text="Garne" />
+          <Grid ColumnDefinitions="*,6,*">
+            <Button x:Name="AddThread" Content="Garn dazu" IsEnabled="False" />
+            <Button x:Name="ReplaceThread" Grid.Column="2" Content="Garn ersetzen" IsEnabled="False" />
+          </Grid>
         </StackPanel>
         <ListBox x:Name="ColorList" Background="Transparent" SelectionMode="Single,Toggle" Margin="0,4,0,0">
           <ListBox.ItemTemplate>
@@ -50,16 +57,30 @@
     </Border>
 
     <WrapPanel Grid.Column="1" Margin="8,4">
-      <Button x:Name="ToggleSide" Content="☰" Width="44" Margin="0,0,10,0" />
-      <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" IsChecked="True" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-      <RadioButton x:Name="ToolMark" Content="Stift: abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="4,0,10,0" />
-      <Button x:Name="Undo" Content="Rückgängig" IsEnabled="False" Margin="0,0,4,0" />
-      <Button x:Name="Redo" Content="Wiederholen" IsEnabled="False" Margin="0,0,14,0" />
-      <RadioButton x:Name="ModeColor" Content="Farbe" GroupName="Mode" Margin="0,0,14,0" />
-      <RadioButton x:Name="ModeSymbol" Content="Symbole" GroupName="Mode" Margin="0,0,14,0" />
-      <RadioButton x:Name="ModeBoth" Content="Beides" GroupName="Mode" IsChecked="True" Margin="0,0,14,0" />
-      <RadioButton x:Name="ModePhoto" Content="Foto" GroupName="Mode" IsEnabled="False" Margin="0,0,14,0" />
-      <Button x:Name="FitButton" Content="Einpassen" />
+      <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,8,2">
+        <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" IsChecked="True" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+        <RadioButton x:Name="ToolMark" Content="Abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+        <RadioButton x:Name="ToolPaint" Content="Malen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+        <RadioButton x:Name="ToolErase" Content="Radieren" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+        <RadioButton x:Name="ToolFill" Content="Füllen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+        <RadioButton x:Name="ToolPick" Content="Pipette" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,8,2">
+        <Button x:Name="ToggleSide" Content="☰" Width="48" ToolTip.Tip="Seitenleiste" AutomationProperties.Name="Seitenleiste" />
+        <Button x:Name="Undo" Width="48" IsEnabled="False" ToolTip.Tip="Rückgängig" AutomationProperties.Name="Rückgängig">
+          <PathIcon Width="20" Height="16" Data="M9,4 L3,10 L9,16 L9,12 C14,12 17,14 19,19 C19,12 15,8 9,8 Z" />
+        </Button>
+        <Button x:Name="Redo" Width="48" IsEnabled="False" ToolTip.Tip="Wiederholen" AutomationProperties.Name="Wiederholen">
+          <PathIcon Width="20" Height="16" Data="M15,4 L21,10 L15,16 L15,12 C10,12 7,14 5,19 C5,12 9,8 15,8 Z" />
+        </Button>
+      </StackPanel>
+      <ComboBox x:Name="ModeBox" Width="116" MinHeight="44" Margin="0,2,8,2" SelectedIndex="2" AutomationProperties.Name="Ansicht">
+        <ComboBoxItem Content="Farbe" />
+        <ComboBoxItem Content="Symbole" />
+        <ComboBoxItem Content="Beides" />
+        <ComboBoxItem x:Name="ModePhoto" Content="Foto" IsEnabled="False" />
+      </ComboBox>
+      <Button x:Name="FitButton" Content="Einpassen" Margin="0,2" />
     </WrapPanel>
 
     <Panel Grid.Row="1" Grid.Column="1">
@@ -76,15 +97,37 @@
 
     <!-- Rückfrage, liegt über allem -->
     <Border x:Name="AskPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
-      <Border Background="#1A1F28" CornerRadius="10" Padding="20" MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Background="#1A1F28" CornerRadius="10" Padding="20" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="14">
-          <TextBlock TextWrapping="Wrap" FontSize="16" Text="Der Fortschritt ist noch in keiner Datei gespeichert. Vorher speichern?" />
-          <Grid ColumnDefinitions="*,6,*,6,*">
-            <Button x:Name="AskSave" Content="Speichern" Classes="accent" />
-            <Button x:Name="AskDiscard" Grid.Column="2" Content="Verwerfen" />
-            <Button x:Name="AskCancel" Grid.Column="4" Content="Abbrechen" />
-          </Grid>
+          <TextBlock x:Name="AskText" TextWrapping="Wrap" FontSize="16" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button x:Name="AskPrimary" Classes="accent" MinWidth="120" />
+            <Button x:Name="AskSecondary" MinWidth="120" />
+            <Button x:Name="AskCancel" Content="Abbrechen" MinWidth="120" />
+          </StackPanel>
         </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Garn aussuchen -->
+    <Border x:Name="PickPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">
+      <Border Background="#1A1F28" CornerRadius="10" Padding="16" Width="420" Margin="0,20" HorizontalAlignment="Center">
+        <DockPanel>
+          <TextBlock x:Name="PickTitle" DockPanel.Dock="Top" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBox x:Name="PickSearch" DockPanel.Dock="Top" PlaceholderText="DMC-Nummer suchen" MinHeight="44" VerticalContentAlignment="Center" Margin="0,10" />
+          <Button x:Name="PickCancel" DockPanel.Dock="Bottom" Content="Abbrechen" Margin="0,10,0,0" />
+          <ListBox x:Name="PickList" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:ThreadRow">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Width="70" Height="30" CornerRadius="4" Background="{Binding Brush}" BorderBrush="#55FFFFFF" BorderThickness="1" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" Margin="14,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding Note}" VerticalAlignment="Center" Classes="dim" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
       </Border>
     </Border>
   </Grid>

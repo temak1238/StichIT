@@ -1,7 +1,8 @@
 namespace StichIT.Core;
 
 /// <summary>Eine Farbe im Muster: Garn und das Symbol im Zählmuster.</summary>
-public sealed record PatternColor(Thread Thread, char Symbol);
+/// <param name="Hidden">Platz ohne Stiche, dessen Garn durch ein anderes ersetzt wurde; steht nicht in der Datei.</param>
+public sealed record PatternColor(Thread Thread, char Symbol, bool Hidden = false);
 
 public enum PartKind { HalfUp, HalfDown, QuarterTopLeft, QuarterTopRight, QuarterBottomLeft, QuarterBottomRight }
 
@@ -10,6 +11,11 @@ public sealed record PartStitch(int X, int Y, PartKind Kind, int Color);
 
 /// <summary>Rückstich zwischen zwei Punkten in halben Kästchen (2 = eine Kästchenbreite).</summary>
 public sealed record BackStitch(int X1, int Y1, int X2, int Y2, int Color);
+
+/// <summary>Woraus ein Muster entstanden ist, um es später mit anderer Größe oder Farbzahl neu umzuwandeln.</summary>
+/// <param name="Photo">Bilddatei (JPEG oder WebP), schon verkleinert und gedreht.</param>
+/// <param name="Edited">Das Muster wurde danach von Hand bearbeitet; neu umwandeln würde das verwerfen.</param>
+public sealed record PatternSource(byte[] Photo, ConvertOptions Options, bool Edited);
 
 /// <summary>Stickmuster: Raster aus Kreuzstichen, dazu Teil- und Rückstiche.</summary>
 public sealed class Pattern
@@ -22,9 +28,11 @@ public sealed class Pattern
     public int Height { get; }
     /// <summary>Je Kästchen der Index in <see cref="Colors"/> oder <see cref="Empty"/>, zeilenweise.</summary>
     public byte[] Cells { get; }
-    public IReadOnlyList<PatternColor> Colors { get; }
-    /// <summary>Gestickte Kästchen, geändert über <see cref="StitchProgress"/>.</summary>
+    public IReadOnlyList<PatternColor> Colors => ColorList;
+    internal List<PatternColor> ColorList { get; }
+    /// <summary>Gestickte Kästchen. Geändert wird ein Muster nur über <see cref="PatternEditor"/>.</summary>
     public bool[] Done { get; }
+    public PatternSource? Source { get; set; }
     public List<PartStitch> PartStitches { get; } = new();
     public List<BackStitch> BackStitches { get; } = new();
 
@@ -34,7 +42,7 @@ public sealed class Pattern
         if (cells.Length != width * height) throw new ArgumentException("Die Zahl der Kästchen passt nicht zur Größe.");
         if (colors.Count > MaxColors) throw new ArgumentException($"Ein Muster hat höchstens {MaxColors} Farben.");
         if (cells.Any(c => c != Empty && c >= colors.Count)) throw new ArgumentException("Ein Kästchen verweist auf eine unbekannte Farbe.");
-        Width = width; Height = height; Cells = cells; Colors = colors;
+        Width = width; Height = height; Cells = cells; ColorList = [.. colors];
         Done = new bool[cells.Length];
     }
 

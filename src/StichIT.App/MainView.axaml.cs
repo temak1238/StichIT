@@ -6,13 +6,16 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using SkiaSharp;
 using StichIT.Core;
+using Thread = StichIT.Core.Thread;
 
 namespace StichIT.App;
 
-/// <summary>Zeile der Garnliste; die Stichzahl ändert sich beim Abhaken.</summary>
-public sealed class ColorRow(IBrush brush, string symbol, string name) : INotifyPropertyChanged
+/// <summary>Zeile der Garnliste; die Stichzahl ändert sich beim Abhaken und Malen.</summary>
+/// <param name="slot">Platz in <see cref="Pattern.Colors"/>.</param>
+public sealed class ColorRow(int slot, IBrush brush, string symbol, string name) : INotifyPropertyChanged
 {
     private string _count = "";
+    public int Slot => slot;
     public IBrush Brush => brush;
     public string Symbol => symbol;
     public string Name => name;
@@ -24,6 +27,9 @@ public sealed class ColorRow(IBrush brush, string symbol, string name) : INotify
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+/// <summary>Zeile der Garnauswahl.</summary>
+public sealed record ThreadRow(Thread Thread, IBrush Brush, string Name, string Note);
+
 public partial class MainView : UserControl
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
@@ -31,10 +37,17 @@ public partial class MainView : UserControl
 
     private RgbaImage? _image;
     private SKImage? _photo;
+    private byte[]? _packedPhoto;
     private Pattern? _pattern;
-    private StitchProgress? _progress;
+    private PatternEditor? _editor;
+    /// <summary>Schon vor dem Öffnen von Hand bearbeitet, also nicht mehr rückgängig zu machen.</summary>
+    private bool _editedBefore;
     private ColorRow[] _rows = [];
-    private int[] _totals = [];
+    private int _rowsVersion = -1;
+    // Hand/Abhaken und Malen merken sich ihre Farbe getrennt: Die eine hebt hervor, die andere malt
+    private int _markSlot = -1, _paintSlot = -1;
+    private bool _syncing;
+
     private string _name = "Muster";
     private IStorageFile? _file;
     private string? _bookmark;
@@ -42,18 +55,26 @@ public partial class MainView : UserControl
     private readonly StateStore? _store;
     private int _stateNumber;
     private bool _stateChanged;
+
+    private enum Answer { Primary, Secondary, Cancel }
     private TaskCompletionSource<Answer>? _asking;
-    private enum Answer { Save, Discard, Cancel }
-    private readonly DispatcherTimer _stateDelay = new() { Interval = TimeSpan.FromSeconds(1) };
+    private TaskCompletionSource<Thread?>? _picking;
+    private ThreadRow[] _pickRows = [];
+
     private CancellationTokenSource? _running;
     private readonly DispatcherTimer _delay = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _stateDelay = new() { Interval = TimeSpan.FromSeconds(1) };
 
     /// <summary>Läuft gerade eine Umwandlung (oder steht eine an)?</summary>
     public bool IsBusy => _delay.IsEnabled || Busy.IsVisible;
     public Pattern? Current => _pattern;
-    public StitchProgress? Progress => _progress;
-    /// <summary>Fortschritt, der noch in keiner Datei steht.</summary>
+    public PatternEditor? Editor => _editor;
+    /// <summary>Änderungen, die noch in keiner Datei stehen.</summary>
     public bool Unsaved => _unsaved;
+
+    private bool Edited => _editedBefore || _editor is { CanUndo: true };
+    /// <summary>Neu umwandeln würde Haken oder Änderungen verwerfen.</summary>
+    private bool Locked => Edited || _editor is { Done: > 0 };
 
     public MainView() : this(null) { }
 
@@ -68,45 +89,168 @@ public partial class MainView : UserControl
 
         _delay.Tick += (_, _) => { _delay.Stop(); _ = ConvertAsync(); };
         _stateDelay.Tick += (_, _) => SaveState();
-        WidthInput.ValueChanged += _ => Changed();
-        ColorsInput.ValueChanged += _ => Changed();
-        Smooth.IsCheckedChanged += (_, _) => Changed();
+        WidthInput.ValueChanged += _ => OptionsChanged();
+        ColorsInput.ValueChanged += _ => OptionsChanged();
+        Smooth.IsCheckedChanged += (_, _) => OptionsChanged();
         Fabric.SelectionChanged += (_, _) => UpdateTexts();
 
-        OpenImage.Click += async (_, _) => await PickAsync("Bild öffnen", [FilePickerFileTypes.ImageAll]);
-        OpenPattern.Click += async (_, _) => await PickAsync("Muster öffnen", OperatingSystem.IsAndroid() ? [FilePickerFileTypes.All] : [PatternType]);
+        OpenImage.Click += async (_, _) => await PickFileAsync("Bild öffnen", [FilePickerFileTypes.ImageAll]);
+        OpenPattern.Click += async (_, _) => await PickFileAsync("Muster öffnen", OperatingSystem.IsAndroid() ? [FilePickerFileTypes.All] : [PatternType]);
         Save.Click += async (_, _) => await SaveAsync(false);
         SaveAs.Click += async (_, _) => await SaveAsync(true);
-        AskSave.Click += (_, _) => _asking?.TrySetResult(Answer.Save);
-        AskDiscard.Click += (_, _) => _asking?.TrySetResult(Answer.Discard);
+        Reconvert.Click += async (_, _) => await ReconvertAsync();
+        AskPrimary.Click += (_, _) => _asking?.TrySetResult(Answer.Primary);
+        AskSecondary.Click += (_, _) => _asking?.TrySetResult(Answer.Secondary);
         AskCancel.Click += (_, _) => _asking?.TrySetResult(Answer.Cancel);
 
-        ToolMark.IsCheckedChanged += (_, _) => { View.Tool = ToolMark.IsChecked == true ? Tool.Mark : Tool.Hand; ShowHint(); };
-        Undo.Click += (_, _) => { _progress?.Undo(); View.InvalidateVisual(); };
-        Redo.Click += (_, _) => { _progress?.Redo(); View.InvalidateVisual(); };
-        ResetProgress.Click += (_, _) => { _progress?.Clear(); View.InvalidateVisual(); Status.Text = "Alle Haken entfernt. „Rückgängig“ holt sie zurück."; };
-
-        ModeColor.IsCheckedChanged += (_, _) => SetMode();
-        ModeSymbol.IsCheckedChanged += (_, _) => SetMode();
-        ModeBoth.IsCheckedChanged += (_, _) => SetMode();
-        ModePhoto.IsCheckedChanged += (_, _) => SetMode();
+        foreach (var (button, tool) in new[] { (ToolHand, Tool.Hand), (ToolMark, Tool.Mark), (ToolPaint, Tool.Paint), (ToolErase, Tool.Erase), (ToolFill, Tool.Fill), (ToolPick, Tool.Pick) })
+            button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) UseTool(tool); };
+        Undo.Click += (_, _) => _editor?.Undo();
+        Redo.Click += (_, _) => _editor?.Redo();
+        ResetProgress.Click += (_, _) => { _editor?.ClearDone(); Status.Text = "Alle Haken entfernt. „Rückgängig“ holt sie zurück."; };
+        ModeBox.SelectionChanged += (_, _) => View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex);
         FitButton.Click += (_, _) => View.Fit();
         ToggleSide.Click += (_, _) => Side.IsVisible = !Side.IsVisible;
-        ColorList.SelectionChanged += (_, _) => { View.Highlight = ColorList.SelectedIndex; ShowHint(); };
-        View.CellTapped += ShowCell;
+        ColorList.SelectionChanged += (_, _) => { if (!_syncing) SelectSlot((ColorList.SelectedItem as ColorRow)?.Slot ?? -1); };
+        View.CellTapped += CellTapped;
         View.SpeedMeasured += fps => Speed.Text = $"{fps:0} Bilder/s";
+
+        AddThread.Click += async (_, _) => await AddThreadAsync();
+        ReplaceThread.Click += async (_, _) => await ReplaceThreadAsync();
+        PickCancel.Click += (_, _) => _picking?.TrySetResult(null);
+        PickSearch.TextChanged += (_, _) => FilterPick();
+        PickList.SelectionChanged += (_, _) => { if (PickList.SelectedItem is ThreadRow r) _picking?.TrySetResult(r.Thread); };
     }
 
     private static FilePickerFileType PatternType => new("StichIT-Muster") { Patterns = ["*" + PatternFile.Extension], MimeTypes = ["application/octet-stream"] };
+    private static string N(int n) => n.ToString("N0", De);
+    private static IBrush BrushOf(Thread t) => new SolidColorBrush(t.Rgb | 0xFF000000);
 
-    private void SetMode() => View.Mode =
-        ModeColor.IsChecked == true ? ViewMode.Color : ModeSymbol.IsChecked == true ? ViewMode.Symbol :
-        ModePhoto.IsChecked == true ? ViewMode.Photo : ViewMode.Both;
+    // ------------------------------------------------------------------ Werkzeuge und Garnliste
 
-    private void Changed()
+    private static bool IsEditing(Tool t) => t is Tool.Paint or Tool.Erase or Tool.Fill or Tool.Pick;
+
+    private void UseTool(Tool tool)
+    {
+        View.Tool = tool;
+        if (tool is Tool.Paint or Tool.Fill && _paintSlot < 0 && _rows.Length > 0) _paintSlot = _markSlot >= 0 ? _markSlot : _rows[0].Slot;
+        ApplySelection();
+        ShowHint();
+    }
+
+    private void SelectSlot(int slot)
+    {
+        if (IsEditing(View.Tool)) _paintSlot = slot; else _markSlot = slot;
+        ApplySelection();
+        ShowHint();
+    }
+
+    /// <summary>Auswahl der Liste und Farbe der Ansicht passend zum Werkzeug setzen.</summary>
+    private void ApplySelection()
+    {
+        bool editing = IsEditing(View.Tool);
+        int slot = editing ? _paintSlot : _markSlot;
+        _syncing = true;
+        try { ColorList.SelectedItem = _rows.FirstOrDefault(r => r.Slot == slot); }
+        finally { _syncing = false; }
+        View.PaintColor = _paintSlot;
+        // Beim Malen nichts abdunkeln, sonst sieht man das Muster nicht
+        View.Highlight = editing ? -1 : _markSlot;
+        ReplaceThread.IsEnabled = ColorList.SelectedItem != null;
+    }
+
+    private void CellTapped(int x, int y)
+    {
+        if (_editor == null || _pattern == null) return;
+        byte c = _pattern[x, y];
+        switch (View.Tool)
+        {
+            case Tool.Fill when View.Mode != ViewMode.Photo:
+                if (_paintSlot < 0) { ShowHint(); return; }
+                int n = _editor.Fill(x, y, _paintSlot);
+                Status.Text = n > 0 ? $"{N(n)} Stiche gefüllt." : "Die Fläche hat schon diese Farbe.";
+                return;
+            case Tool.Pick when c != Pattern.Empty:
+                _paintSlot = c;
+                ToolPaint.IsChecked = true;
+                ColorList.ScrollIntoView(ColorList.SelectedIndex);
+                return;
+        }
+        string what = c == Pattern.Empty ? "leer" : $"DMC {_pattern.Colors[c].Thread.DisplayId}, Symbol {_pattern.Colors[c].Symbol}";
+        Status.Text = $"Spalte {x + 1}, Reihe {y + 1}: {what}";
+    }
+
+    private void ShowHint()
+    {
+        if (_pattern == null) return;
+        string Name(int slot) => "DMC " + _pattern.Colors[slot].Thread.DisplayId;
+        Status.Text = View.Tool switch
+        {
+            Tool.Mark when _markSlot >= 0 => $"Es wird nur {Name(_markSlot)} abgehakt. Zwei Finger verschieben und zoomen.",
+            Tool.Mark => "Über die Stiche streichen hakt ab, bei erledigten entfernt es den Haken. Zwei Finger verschieben und zoomen.",
+            Tool.Paint or Tool.Fill when _paintSlot < 0 => "Erst links ein Garn wählen.",
+            Tool.Paint => $"Malt mit {Name(_paintSlot)}. Anderes Garn links wählen oder mit der Pipette aufnehmen.",
+            Tool.Fill => $"Fläche antippen, um sie mit {Name(_paintSlot)} zu füllen.",
+            Tool.Erase => "Über die Stiche streichen entfernt sie.",
+            Tool.Pick => "Kästchen antippen, um mit seinem Garn zu malen.",
+            _ => "Garn antippen: Farbe hervorheben. Kästchen antippen: Garn anzeigen.",
+        };
+    }
+
+    private async Task AddThreadAsync()
+    {
+        if (_editor is not { } ed || await PickThreadAsync("Garn ins Muster aufnehmen", null) is not { } t || _editor != ed) return;
+        int slot = ed.AddThread(t);
+        if (slot < 0) { Status.Text = $"Ein Muster hat höchstens {Pattern.MaxColors} Garne. Erst zwei zusammenlegen („Garn ersetzen“)."; return; }
+        _paintSlot = slot;
+        if (View.Tool is Tool.Paint or Tool.Fill) { ApplySelection(); ShowHint(); } else ToolPaint.IsChecked = true;
+        ColorList.ScrollIntoView(ColorList.SelectedIndex);
+    }
+
+    private async Task ReplaceThreadAsync()
+    {
+        if (_editor is not { } ed || _pattern is not { } p || ColorList.SelectedItem is not ColorRow row) return;
+        var old = p.Colors[row.Slot].Thread;
+        if (await PickThreadAsync($"DMC {old.DisplayId} überall ersetzen durch …", old) is not { } t || _editor != ed) return;
+        int stitches = ed.TotalByColor[row.Slot];
+        // Vorher merken: Beim Zusammenlegen verschwindet der alte Platz aus der Liste
+        bool paint = _paintSlot == row.Slot, mark = _markSlot == row.Slot;
+        int slot = ed.ReplaceThread(row.Slot, t);
+        if (paint) _paintSlot = slot;
+        if (mark) _markSlot = slot;
+        ApplySelection();
+        Status.Text = $"{N(stitches)} Stiche: DMC {old.DisplayId} → DMC {t.DisplayId}";
+    }
+
+    /// <param name="like">Ähnliche Farben zuerst; null = Reihenfolge der Garnkarte.</param>
+    private async Task<Thread?> PickThreadAsync(string title, Thread? like)
+    {
+        if (_picking != null || _editor is not { } ed) return null;
+        var used = ed.Pattern.Colors.Where(c => !c.Hidden).Select(c => c.Thread).ToHashSet();
+        IEnumerable<Thread> threads = like == null ? Dmc.Threads : Dmc.Threads.Where(t => t != like).OrderBy(t => t.Lab.DistanceSquared(like.Lab));
+        _pickRows = threads.Select(t => new ThreadRow(t, BrushOf(t), "DMC " + t.DisplayId, used.Contains(t) ? "im Muster" : "")).ToArray();
+        PickTitle.Text = title;
+        PickSearch.Text = "";
+        FilterPick();
+        _picking = new();
+        PickPanel.IsVisible = true;
+        try { return await _picking.Task; }
+        finally { PickPanel.IsVisible = false; _picking = null; PickList.ItemsSource = null; _pickRows = []; }
+    }
+
+    private void FilterPick()
+    {
+        string s = PickSearch.Text?.Trim() ?? "";
+        PickList.ItemsSource = s.Length == 0 ? _pickRows : _pickRows.Where(r => r.Thread.DisplayId.Contains(s, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(r => r.Thread.Id.StartsWith(s, StringComparison.OrdinalIgnoreCase)).ThenBy(r => r.Thread.Id.Length).ToArray();
+    }
+
+    // ------------------------------------------------------------------ Umwandeln
+
+    private void OptionsChanged()
     {
         UpdateTexts();
-        if (_image == null || _progress is { Done: > 0 }) return;
+        if (_syncing || _image == null || Locked) return;
         _delay.Stop();
         _delay.Start();
     }
@@ -119,7 +263,47 @@ public partial class MainView : UserControl
             $"Gestickt {Pattern.SizeCm(_pattern.Width, count).ToString("0.0", De)} × {Pattern.SizeCm(_pattern.Height, count).ToString("0.0", De)} cm";
     }
 
-    private async Task PickAsync(string title, FilePickerFileType[] types)
+    private void CancelConversion() { _delay.Stop(); _running?.Cancel(); _running = null; }
+
+    private async Task ConvertAsync()
+    {
+        if (_image is not { } img || _packedPhoto is not { } packed) return;
+        CancelConversion();
+        var cts = _running = new CancellationTokenSource();
+        var options = new ConvertOptions(WidthInput.Value, ColorsInput.Value, Smooth.IsChecked == true);
+        Busy.IsVisible = true;
+        try
+        {
+            var p = await Task.Run(() => PatternConverter.Convert(img, options, cts.Token), cts.Token);
+            // Wurde inzwischen etwas geändert, bleibt das bisherige Muster
+            if (cts.IsCancellationRequested || Locked) return;
+            p.Source = new PatternSource(packed, options, false);
+            Show(p);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { ShowError(e); }
+        finally { if (_running == cts) { _running = null; Busy.IsVisible = false; } }
+    }
+
+    private async Task ReconvertAsync()
+    {
+        if (_image == null) return;
+        if (await AskAsync("Größe und Farben ändern heißt, das Muster neu aus dem Foto zu erzeugen. Haken und eigene Änderungen gehen dabei verloren.",
+                "Neu erzeugen", null) != Answer.Primary) return;
+        Release();
+        await ConvertAsync();
+    }
+
+    /// <summary>Altes Muster loslassen, damit es nicht mehr geändert wird, während das neue entsteht.</summary>
+    private void Release()
+    {
+        _editor = null; _editedBefore = false;
+        View.Show(null, null, null);
+    }
+
+    // ------------------------------------------------------------------ Öffnen
+
+    private async Task PickFileAsync(string title, FilePickerFileType[] types)
     {
         if (TopLevel.GetTopLevel(this) is not { } top) return;
         try
@@ -146,49 +330,6 @@ public partial class MainView : UserControl
         catch (Exception e) { ShowError(e); }
     }
 
-    public async Task RestoreAsync()
-    {
-        if (_store == null || await Task.Run(_store.Load) is not var (p, info) || _pattern != null) return;
-        _name = info.Name; _bookmark = info.Bookmark;
-        Show(p);
-        _unsaved = info.Unsaved;
-        _stateDelay.Stop(); _stateChanged = false;
-    }
-
-    /// <summary>Arbeitsstand sofort sichern, falls sich etwas geändert hat.</summary>
-    public void SaveState()
-    {
-        _stateDelay.Stop();
-        if (_store == null || _pattern == null || !_stateChanged) return;
-        try
-        {
-            using var mem = new MemoryStream();
-            PatternFile.Save(_pattern, mem);
-            _store.Save(mem.ToArray(), new StateInfo(_name, _bookmark, _unsaved), ++_stateNumber);
-            _stateChanged = false;
-        }
-        catch (Exception e) { ShowError(e); }
-    }
-
-    private void StateChanged()
-    {
-        _stateChanged = true;
-        if (!_stateDelay.IsEnabled) _stateDelay.Start();
-    }
-
-    /// <summary>Vor dem Ersetzen des Musters: ungespeicherten Fortschritt nicht stillschweigend verwerfen.</summary>
-    private async Task<bool> MayReplaceAsync()
-    {
-        if (!_unsaved || _progress is not { Done: > 0 }) return true;
-        if (_asking != null) return false;
-        _asking = new();
-        AskPanel.IsVisible = true;
-        Answer a;
-        try { a = await _asking.Task; }
-        finally { AskPanel.IsVisible = false; _asking = null; }
-        return a == Answer.Discard || a == Answer.Save && await SaveAsync(false);
-    }
-
     /// <summary>Bild oder Muster öffnen; was es ist, entscheidet der Inhalt.</summary>
     public async Task OpenAsync(Stream source, string name, IStorageFile? file = null)
     {
@@ -203,8 +344,8 @@ public partial class MainView : UserControl
             if (isPattern)
             {
                 var p = await Task.Run(() => PatternFile.Load(mem));
-                Cancel();
-                _image = null; _photo = null;
+                CancelConversion();
+                await UsePhotoAsync(p.Source);
                 Remember(name);
                 _file = file;
                 Show(p);
@@ -212,22 +353,174 @@ public partial class MainView : UserControl
             }
             else
             {
-                var (pixels, photo) = await Task.Run(() => ImageLoader.Load(mem));
-                Cancel();
-                _image = pixels; _photo = photo;
+                var (pixels, photo, packed) = await Task.Run(() =>
+                {
+                    var (px, img) = ImageLoader.Load(mem);
+                    return (px, img, ImageLoader.Pack(px, img));
+                });
+                CancelConversion();
+                (_image, _photo, _packedPhoto) = (pixels, photo, packed);
                 Remember(name);
-                WidthInput.Maximum = Math.Max(WidthInput.Minimum, PatternConverter.MaxWidth(pixels));
-                // Das alte Muster darf nicht mehr abgehakt werden, während das neue entsteht
-                _progress = null;
-                View.Show(null, null, null);
-                _delay.Stop();
+                Release();
+                SetOptions(null);
                 await ConvertAsync();
             }
-            Options.IsEnabled = _image != null;
-            ModePhoto.IsEnabled = _image != null;
-            if (_image == null && ModePhoto.IsChecked == true) ModeBoth.IsChecked = true;
         }
         finally { Busy.IsVisible = false; }
+    }
+
+    /// <summary>Foto und Einstellungen eines geöffneten Musters übernehmen. Ein defektes Foto verhindert das Öffnen nicht.</summary>
+    private async Task UsePhotoAsync(PatternSource? source)
+    {
+        (_image, _photo, _packedPhoto) = (null, null, null);
+        _editedBefore = source?.Edited ?? false;
+        if (source == null) return;
+        try
+        {
+            (_image, _photo) = await Task.Run(() => ImageLoader.Load(new MemoryStream(source.Photo)));
+            _packedPhoto = source.Photo;
+            SetOptions(source.Options);
+        }
+        catch (InvalidDataException) { }
+    }
+
+    /// <summary>Regler ans Foto anpassen, ohne eine Umwandlung auszulösen.</summary>
+    private void SetOptions(ConvertOptions? o)
+    {
+        _syncing = true;
+        try
+        {
+            WidthInput.Maximum = Math.Max(WidthInput.Minimum, PatternConverter.MaxWidth(_image!));
+            if (o == null) return;
+            WidthInput.Value = o.Width; ColorsInput.Value = o.Colors; Smooth.IsChecked = o.Smooth;
+        }
+        finally { _syncing = false; }
+    }
+
+    private void Show(Pattern p)
+    {
+        _pattern = p;
+        Hint.IsVisible = false;
+        Save.IsEnabled = SaveAs.IsEnabled = AddThread.IsEnabled = true;
+        _editor = new PatternEditor(p);
+        _editor.Changed += EditorChanged;
+        _unsaved = false;
+        _markSlot = _paintSlot = -1; _rowsVersion = -1;
+        Options.IsEnabled = ModePhoto.IsEnabled = _image != null;
+        if (_image == null && ModeBox.SelectedIndex == (int)ViewMode.Photo) ModeBox.SelectedIndex = (int)ViewMode.Both;
+        View.Show(p, _editor, _photo);
+        UpdateEditor();
+        UseTool(View.Tool);
+        UpdateTexts();
+        StateChanged();
+    }
+
+    private void EditorChanged()
+    {
+        _unsaved = true;
+        UpdateEditor();
+        View.InvalidateVisual();
+        StateChanged();
+    }
+
+    /// <summary>Garnliste, Fortschritt und Knöpfe auf den Stand des Musters bringen.</summary>
+    private void UpdateEditor()
+    {
+        var (ed, p) = (_editor!, _pattern!);
+        if (_rowsVersion != ed.PaletteVersion)
+        {
+            _rowsVersion = ed.PaletteVersion;
+            _rows = p.Colors.Select((c, i) => (c, i)).Where(x => !x.c.Hidden)
+                .Select(x => new ColorRow(x.i, BrushOf(x.c.Thread), x.c.Symbol.ToString(), "DMC " + x.c.Thread.DisplayId)).ToArray();
+            if (_rows.All(r => r.Slot != _markSlot)) _markSlot = -1;
+            if (_rows.All(r => r.Slot != _paintSlot)) _paintSlot = -1;
+            _syncing = true;
+            try { ColorList.ItemsSource = _rows; }
+            finally { _syncing = false; }
+            ApplySelection();
+        }
+        foreach (var r in _rows)
+        {
+            int done = ed.DoneByColor[r.Slot], total = ed.TotalByColor[r.Slot];
+            r.Count = done == 0 ? N(total) : done == total ? "fertig" : $"{N(done)} / {N(total)}";
+        }
+        ListHead.Text = $"{_rows.Length} Garne, {N(ed.Total)} Stiche";
+        Undo.IsEnabled = ed.CanUndo; Redo.IsEnabled = ed.CanRedo;
+
+        bool started = ed.Done > 0, locked = Locked;
+        LockedText.Text = _image == null ? "Ohne Foto lassen sich Größe und Farben nicht mehr ändern."
+            : "Größe und Farben sind gesperrt, weil am Muster schon gearbeitet wurde.";
+        Reconvert.IsVisible = _image != null;
+        if (ProgressPanel.IsVisible != started || LockedPanel.IsVisible != (locked || _image == null))
+        {
+            ProgressPanel.IsVisible = started;
+            LockedPanel.IsVisible = locked || _image == null;
+            Options.IsVisible = !LockedPanel.IsVisible;
+            // Avalonia misst das Panel neu, ordnet es aber nicht neu an; die Garnliste bliebe sonst stehen
+            SidePanel.InvalidateArrange();
+        }
+        // Abgerundet, damit 100 % wirklich fertig heißt
+        double share = ed.Total == 0 ? 0 : ed.Done / (double)ed.Total;
+        ProgressLine.Value = share;
+        ProgressText.Text = $"Gestickt: {(Math.Floor(share * 1000) / 10).ToString("0.0", De)} % ({N(ed.Done)} von {N(ed.Total)})";
+    }
+
+    // ------------------------------------------------------------------ Sichern und Speichern
+
+    public async Task RestoreAsync()
+    {
+        if (_store == null || await Task.Run(_store.Load) is not var (p, info) || _pattern != null) return;
+        await UsePhotoAsync(p.Source);
+        _name = info.Name; _bookmark = info.Bookmark;
+        Show(p);
+        _unsaved = info.Unsaved;
+        _stateDelay.Stop(); _stateChanged = false;
+    }
+
+    /// <summary>Herkunft mit aktuellem Bearbeitungsstand, wie sie gespeichert wird.</summary>
+    private PatternSource? CurrentSource() => _pattern?.Source is { } s ? s with { Edited = Edited } : null;
+
+    /// <summary>Arbeitsstand sofort sichern, falls sich etwas geändert hat.</summary>
+    public void SaveState()
+    {
+        _stateDelay.Stop();
+        if (_store == null || _pattern is not { } p || _editor == null || !_stateChanged) return;
+        try
+        {
+            using var mem = new MemoryStream();
+            // Das Foto liegt als eigene Datei daneben
+            var source = CurrentSource();
+            p.Source = null;
+            try { PatternFile.Save(p, mem); }
+            finally { p.Source = source; }
+            _store.Save(mem.ToArray(), new StateInfo(_name, _bookmark, _unsaved), source, ++_stateNumber);
+            _stateChanged = false;
+        }
+        catch (Exception e) { ShowError(e); }
+    }
+
+    private void StateChanged()
+    {
+        _stateChanged = true;
+        if (!_stateDelay.IsEnabled) _stateDelay.Start();
+    }
+
+    /// <summary>Vor dem Ersetzen des Musters: ungespeicherte Arbeit nicht stillschweigend verwerfen.</summary>
+    private async Task<bool> MayReplaceAsync()
+    {
+        if (!_unsaved || !Locked) return true;
+        var a = await AskAsync("Die letzten Änderungen an diesem Muster sind noch in keiner Datei gespeichert. Vorher speichern?", "Speichern", "Verwerfen");
+        return a == Answer.Secondary || a == Answer.Primary && await SaveAsync(false);
+    }
+
+    private async Task<Answer> AskAsync(string text, string primary, string? secondary)
+    {
+        if (_asking != null) return Answer.Cancel;
+        AskText.Text = text; AskPrimary.Content = primary; AskSecondary.Content = secondary; AskSecondary.IsVisible = secondary != null;
+        _asking = new();
+        AskPanel.IsVisible = true;
+        try { return await _asking.Task; }
+        finally { AskPanel.IsVisible = false; _asking = null; }
     }
 
     private void Remember(string name)
@@ -244,95 +537,10 @@ public partial class MainView : UserControl
         StateChanged();
     }
 
-    private void Cancel() { _running?.Cancel(); _running = null; }
-
-    private async Task ConvertAsync()
-    {
-        if (_image is not { } img) return;
-        Cancel();
-        var cts = _running = new CancellationTokenSource();
-        var options = new ConvertOptions(WidthInput.Value, ColorsInput.Value, Smooth.IsChecked == true);
-        Busy.IsVisible = true;
-        try
-        {
-            var p = await Task.Run(() => PatternConverter.Convert(img, options, cts.Token), cts.Token);
-            // Wurde inzwischen abgehakt, bleibt das bisherige Muster
-            if (!cts.IsCancellationRequested && _progress is not { Done: > 0 }) Show(p);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception e) { ShowError(e); }
-        finally { if (_running == cts) { _running = null; Busy.IsVisible = false; } }
-    }
-
-    private void Show(Pattern p)
-    {
-        _pattern = p;
-        Hint.IsVisible = false;
-        Save.IsEnabled = SaveAs.IsEnabled = true;
-        _progress = new StitchProgress(p);
-        _progress.Changed += ProgressChanged;
-        _unsaved = false;
-        _totals = p.CountStitches();
-        ColorList.SelectedIndex = -1;
-        _rows = p.Colors.Select(c => new ColorRow(new SolidColorBrush(c.Thread.Rgb | 0xFF000000), c.Symbol.ToString(), "DMC " + c.Thread.DisplayId)).ToArray();
-        ColorList.ItemsSource = _rows;
-        ListHead.Text = $"{p.Colors.Count} Garne, {_progress.Total.ToString("N0", De)} Stiche";
-        View.Show(p, _progress, _photo);
-        ShowHint();
-        UpdateTexts();
-        UpdateProgress();
-        StateChanged();
-    }
-
-    private void ProgressChanged()
-    {
-        _unsaved = true;
-        UpdateProgress();
-        StateChanged();
-    }
-
-    private void UpdateProgress()
-    {
-        var pr = _progress!;
-        bool started = pr.Done > 0;
-        for (int i = 0; i < _rows.Length; i++)
-        {
-            int done = pr.DoneByColor[i];
-            _rows[i].Count = done == 0 ? N(_totals[i]) : done == _totals[i] ? "fertig" : $"{N(done)} / {N(_totals[i])}";
-        }
-        Undo.IsEnabled = pr.CanUndo; Redo.IsEnabled = pr.CanRedo;
-        if (ProgressPanel.IsVisible != started)
-        {
-            Options.IsVisible = !started; ProgressPanel.IsVisible = started;
-            // Avalonia misst das Panel neu, ordnet es aber nicht neu an; die Garnliste bliebe sonst stehen
-            SidePanel.InvalidateArrange();
-        }
-        // Abgerundet, damit 100 % wirklich fertig heißt
-        double share = pr.Total == 0 ? 0 : pr.Done / (double)pr.Total;
-        ProgressLine.Value = share;
-        ProgressText.Text = $"Gestickt: {(Math.Floor(share * 1000) / 10).ToString("0.0", De)} % ({N(pr.Done)} von {N(pr.Total)})";
-        static string N(int n) => n.ToString("N0", De);
-    }
-
-    private void ShowHint()
-    {
-        if (_pattern == null) return;
-        Status.Text = View.Tool == Tool.Hand ? "Garn antippen: Farbe hervorheben. Kästchen antippen: Garn anzeigen."
-            : View.Highlight >= 0 ? $"Es wird nur DMC {_pattern.Colors[View.Highlight].Thread.DisplayId} abgehakt. Zwei Finger verschieben und zoomen."
-            : "Über die Stiche streichen hakt ab, bei erledigten entfernt es den Haken. Zwei Finger verschieben und zoomen.";
-    }
-
-    private void ShowCell(int x, int y)
-    {
-        byte c = _pattern![x, y];
-        string what = c == Pattern.Empty ? "leer" : $"DMC {_pattern.Colors[c].Thread.DisplayId}, Symbol {_pattern.Colors[c].Symbol}";
-        Status.Text = $"Spalte {x + 1}, Reihe {y + 1}: {what}";
-    }
-
     /// <returns>Wurde gespeichert?</returns>
     private async Task<bool> SaveAsync(bool ask)
     {
-        if (_pattern is not { } p || TopLevel.GetTopLevel(this) is not { } top) return false;
+        if (_pattern is not { } p || _editor == null || TopLevel.GetTopLevel(this) is not { } top) return false;
         try
         {
             var file = ask ? null : _file;
@@ -357,17 +565,20 @@ public partial class MainView : UserControl
     {
         // Erst vollständig im Speicher packen, damit ein Fehler keine halbe Datei hinterlässt
         using var mem = new MemoryStream();
+        p.Source = CurrentSource();
         PatternFile.Save(p, mem);
-        int version = _progress!.Version;
+        var ed = _editor!;
+        var version = (ed.Version, ed.PaletteVersion);
         mem.Position = 0;
         await using (var s = await file.OpenWriteAsync())
         {
             if (s.CanSeek) s.SetLength(0);
             await mem.CopyToAsync(s);
         }
+        if (_editor != ed) return;
         _file = file;
         _name = Path.GetFileNameWithoutExtension(file.Name) is { Length: > 0 } n ? n : _name;
-        if (_pattern == p && _progress.Version == version) _unsaved = false;
+        if ((ed.Version, ed.PaletteVersion) == version) _unsaved = false;
         await RememberFileAsync();
         Status.Text = $"Gespeichert: {file.Name}";
     }

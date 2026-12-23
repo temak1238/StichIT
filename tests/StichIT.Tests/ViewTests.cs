@@ -72,13 +72,13 @@ public class ViewTests(ITestOutputHelper log)
 
         main.FindControl<ListBox>("ColorList")!.SelectedIndex = 0;
         Assert.Equal(0, view.Highlight);
-        main.FindControl<RadioButton>("ModeSymbol")!.IsChecked = true;
+        main.FindControl<ComboBox>("ModeBox")!.SelectedIndex = 1;
         Shot(win, "3-symbole-hervorgehoben");
 
         win.Width = 800; win.Height = 1280;
         view.Fit();
         main.FindControl<ListBox>("ColorList")!.SelectedIndex = -1;
-        main.FindControl<RadioButton>("ModeColor")!.IsChecked = true;
+        main.FindControl<ComboBox>("ModeBox")!.SelectedIndex = 0;
         Shot(win, "4-hochkant");
         win.Close();
     });
@@ -101,7 +101,14 @@ public class ViewTests(ITestOutputHelper log)
         file.Position = 0;
         await main.OpenAsync(file, "test.stichit");
         Assert.Equal(cells, main.Current.Cells);
-        Assert.False(main.FindControl<StackPanel>("Options")!.IsEnabled);
+        // Das Foto kam mit: Größe lässt sich weiter ändern, ohne es neu zu öffnen
+        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Assert.Equal(60, main.FindControl<NumberSlider>("WidthInput")!.Value);
+        Assert.False(main.IsBusy);
+        main.FindControl<NumberSlider>("WidthInput")!.Value = 45;
+        sw.Restart();
+        while ((main.IsBusy || main.Current!.Width != 45) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
+        Assert.Equal(45, main.Current!.Width);
         win.Close();
     });
 
@@ -125,10 +132,10 @@ public class ViewTests(ITestOutputHelper log)
         win.Close();
     }, CancellationToken.None);
 
-    private static (Window, PatternView, StitchProgress) MarkView(params byte[] cells)
+    private static (Window, PatternView, PatternEditor) MarkView(params byte[] cells)
     {
         var p = new Pattern(10, 10, cells.Length > 0 ? cells : new byte[100], [new(Dmc.Find("310")!, 'X'), new(Dmc.Find("666")!, 'O')]);
-        var progress = new StitchProgress(p);
+        var progress = new PatternEditor(p);
         var view = new PatternView();
         var win = new Window { Width = 600, Height = 600, Content = view };
         win.Show();
@@ -251,8 +258,8 @@ public class ViewTests(ITestOutputHelper log)
             await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
             main.FindControl<ListBox>("ColorList")!.SelectedIndex = 0;
             main.FindControl<RadioButton>("ToolMark")!.IsChecked = true;
-            var pr = main.Progress!;
-            for (int y = 0; y < main.Current!.Height * 2 / 3; y++) { pr.Begin(0, y, y % 2 == 0 ? 0 : -1, true); pr.Extend(main.Current.Width - 1, y); pr.End(); }
+            var pr = main.Editor!;
+            for (int y = 0; y < main.Current!.Height * 2 / 3; y++) { pr.Begin(StrokeKind.Mark, 0, y, y % 2 == 0 ? 0 : -1, true); pr.Extend(main.Current.Width - 1, y); pr.End(); }
             int done = pr.Done;
             Assert.True(done > 0 && main.Unsaved);
             Assert.False(main.FindControl<StackPanel>("Options")!.IsVisible);
@@ -260,7 +267,9 @@ public class ViewTests(ITestOutputHelper log)
             // Die Garnliste rückt nach, wenn die Regler verschwinden
             var list = main.FindControl<ListBox>("ColorList")!;
             var first = list.ContainerFromIndex(0)!;
-            Assert.InRange(first.TranslatePoint(default, main)!.Value.Y, 300, 400);
+            var above = main.FindControl<Button>("AddThread")!;
+            double gap = first.TranslatePoint(default, main)!.Value.Y - above.TranslatePoint(new Point(0, above.Bounds.Height), main)!.Value.Y;
+            Assert.InRange(gap, 0, 12);
             var view = main.FindControl<PatternView>("View")!;
             main.FindControl<ListBox>("ColorList")!.SelectedIndex = -1;
             for (int i = 0; i < 9; i++) win.MouseWheel(new Point(790, 420), new Vector(0, 1));
@@ -272,23 +281,147 @@ public class ViewTests(ITestOutputHelper log)
             Shot(win, "7-frage");
             main.FindControl<Button>("AskCancel")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await open;
-            Assert.Same(pr, main.Progress);
+            Assert.Same(pr, main.Editor);
             main.SaveState();
             win.Close();
 
             var again = new MainView(new StateStore(dir));
             await again.RestoreAsync();
-            Assert.Equal(done, again.Progress!.Done);
+            Assert.Equal(done, again.Editor!.Done);
             Assert.True(again.Unsaved);
+            Assert.True(again.FindControl<ComboBoxItem>("ModePhoto")!.IsEnabled);
+            Assert.True(again.FindControl<Button>("Reconvert")!.IsVisible);
+            Assert.Single(Directory.GetFiles(dir, "foto-*"));
 
             open = again.OpenAsync(new MemoryStream(TestImage()), "neu.png");
-            again.FindControl<Button>("AskDiscard")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            again.FindControl<Button>("AskSecondary")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await open;
-            Assert.Equal(0, again.Progress!.Done);
+            Assert.Equal(0, again.Editor!.Done);
             again.SaveState();
         }
         finally { Directory.Delete(dir, true); }
     });
+
+    [Fact]
+    public Task Malen_Füllen_Pipette_und_Garnauswahl() => Run(async () =>
+    {
+        var main = new MainView();
+        var win = new Window { Width = 1280, Height = 800, Content = main };
+        win.Show();
+        await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+        var view = main.FindControl<PatternView>("View")!;
+        var ed = main.Editor!;
+        var p = main.Current!;
+        var list = main.FindControl<ListBox>("ColorList")!;
+        void Click(string name) => main.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 9; i++) win.MouseWheel(new Point(790, 420), new Vector(0, 1));
+        Shot(win, "8-vorher");
+
+        // Neues Garn über die Suche, danach ist Malen aktiv und das Garn gewählt
+        Click("AddThread");
+        main.FindControl<TextBox>("PickSearch")!.Text = "70";
+        Shot(win, "9-garnauswahl");
+        var pick = main.FindControl<ListBox>("PickList")!;
+        pick.SelectedItem = pick.Items.OfType<ThreadRow>().First(r => r.Thread.Id == "704");
+        await Task.Delay(50);
+        Assert.Equal(StichIT.App.Tool.Paint, view.Tool);
+        int slot = view.PaintColor;
+        Assert.Equal("704", p.Colors[slot].Thread.Id);
+        Assert.Equal(-1, view.Highlight);
+
+        win.MouseDown(new Point(600, 300), MouseButton.Left);
+        win.MouseMove(new Point(900, 520)); win.MouseUp(new Point(900, 520), MouseButton.Left);
+        int painted = ed.TotalByColor[slot];
+        Assert.InRange(painted, 10, 60);
+        Shot(win, "10-gemalt");
+
+        main.FindControl<RadioButton>("ToolErase")!.IsChecked = true;
+        win.MouseDown(new Point(600, 600), MouseButton.Left);
+        win.MouseMove(new Point(900, 600)); win.MouseUp(new Point(900, 600), MouseButton.Left);
+        Assert.True(ed.Total < p.Cells.Length);
+
+        // Füllen wirkt beim Antippen, Ziehen verschiebt nur
+        main.FindControl<RadioButton>("ToolFill")!.IsChecked = true;
+        int version = ed.Version;
+        win.MouseDown(new Point(700, 600), MouseButton.Left);
+        win.MouseMove(new Point(740, 600)); win.MouseMove(new Point(700, 600)); win.MouseUp(new Point(700, 600), MouseButton.Left);
+        Assert.Equal(version, ed.Version);
+        win.MouseDown(new Point(700, 600), MouseButton.Left); win.MouseUp(new Point(700, 600), MouseButton.Left);
+        Assert.Equal(p.Cells.Length, ed.Total);
+        Shot(win, "11-gefüllt");
+
+        // Abhaken filtert nicht versehentlich nach der Malfarbe
+        main.FindControl<RadioButton>("ToolMark")!.IsChecked = true;
+        Assert.Equal(-1, view.Highlight);
+        main.FindControl<RadioButton>("ToolPick")!.IsChecked = true;
+        win.MouseDown(new Point(1000, 300), MouseButton.Left); win.MouseUp(new Point(1000, 300), MouseButton.Left);
+        Assert.Equal(StichIT.App.Tool.Paint, view.Tool);
+        Assert.NotEqual(slot, view.PaintColor);
+
+        // Ersetzen durch ein vorhandenes Garn legt zusammen
+        int rows = list.ItemCount;
+        Click("ReplaceThread");
+        Shot(win, "12-ersetzen");
+        pick.SelectedItem = pick.Items.OfType<ThreadRow>().First(r => r.Thread.Id == "704");
+        await Task.Delay(50);
+        Assert.Equal(rows - 1, list.ItemCount);
+        Assert.Equal(slot, view.PaintColor);
+        while (ed.CanUndo) Click("Undo");
+        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+
+        // Neu umwandeln fragt nach und verwirft
+        ed.Fill(0, 0, view.PaintColor >= 0 ? view.PaintColor : p.Colors.Count - 1);
+        Assert.False(main.FindControl<StackPanel>("Options")!.IsVisible);
+        Click("Reconvert");
+        Click("AskPrimary");
+        var sw = Stopwatch.StartNew();
+        while ((main.IsBusy || main.Editor == null || main.Editor == ed) && sw.Elapsed.TotalSeconds < 15) await Task.Delay(20);
+        Assert.False(main.Editor!.CanUndo);
+        Assert.True(main.FindControl<StackPanel>("Options")!.IsVisible);
+        win.Close();
+    });
+
+    [Fact]
+    public async Task Arbeitsstand_der_Version_0_2_0_lässt_sich_noch_öffnen()
+    {
+        var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;
+        try
+        {
+            using (var f = File.Create(Path.Combine(dir, "stand.stichit"))) PatternFile.Save(new Pattern(1, 1, [0], [new(Dmc.Find("310")!, 'X')]), f);
+            await File.WriteAllTextAsync(Path.Combine(dir, "stand.json"), """{"Name":"alt","Bookmark":null,"Unsaved":true}""");
+            var (p, info) = new StateStore(dir).Load()!.Value;
+            Assert.Null(p.Source);
+            Assert.Equal(("alt", true), (info.Name, info.Unsaved));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Schrittweise_gezeichnet_sieht_aus_wie_neu_gezeichnet()
+    {
+        var rnd = new Random(9);
+        var cells = new byte[300 * 300];
+        for (int i = 0; i < cells.Length; i++) cells[i] = (byte)rnd.Next(40);
+        var ed = new PatternEditor(new Pattern(300, 300, cells, Dmc.Threads.Take(40).Select((t, i) => new PatternColor(t, Symbols.Get(i))).ToArray()));
+        byte[] Pixels(PatternScene s)
+        {
+            using var bmp = new SKBitmap(800, 600);
+            using (var c = new SKCanvas(bmp)) s.Draw(c, 800, 600, 9, -500, -400);
+            return bmp.Bytes;
+        }
+        var scene = new PatternScene(ed.Pattern, ViewMode.Both, -1, null);
+        Pixels(scene);
+        ed.TakeDirty();
+        var sw = Stopwatch.StartNew();
+        const int steps = 40;
+        for (int i = 0; i < steps; i++)
+        {
+            ed.Begin(StrokeKind.Paint, 60 + i, 50 + i, i % 40); ed.Extend(60 + i + 5, 50 + i); ed.End();
+            scene = scene.With(ed.Pattern, ed.TakeDirty()!);
+        }
+        log.WriteLine($"Vorbereitung je Malschritt bei 300 × 300: {sw.Elapsed.TotalMilliseconds / steps:0.0} ms");
+        Assert.Equal(Pixels(new PatternScene(ed.Pattern, ViewMode.Both, -1, null)), Pixels(scene));
+    }
 
     [Fact]
     public void Großes_Muster_zeichnet_und_rechnet_schnell_genug()

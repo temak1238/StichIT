@@ -14,8 +14,9 @@ public enum Tool
 {
     /// <summary>Verschieben, Antippen meldet das Kästchen.</summary>
     Hand,
-    /// <summary>Abhaken mit Stift, Finger oder Maus.</summary>
-    Mark,
+    Mark, Paint, Erase,
+    /// <summary>Wirkt beim Antippen, Ziehen verschiebt.</summary>
+    Fill, Pick,
 }
 
 /// <summary>Zeigt ein Muster. Was ein Finger, Stift oder die Maus tut, bestimmt das Werkzeug; zwei Finger verschieben
@@ -25,9 +26,9 @@ public sealed class PatternView : Control
     private const float MaxScale = 90, TapSlop = 8;
 
     private Pattern? _pattern;
-    private StitchProgress? _progress;
+    private PatternEditor? _editor;
     private SKImage? _done;
-    private int _doneVersion = -1;
+    private int _doneVersion = -1, _cellVersion = -1, _paletteVersion = -1;
     private int? _strokePointer;
     private bool _strokeByPen;
     private SKImage? _photo;
@@ -54,11 +55,13 @@ public sealed class PatternView : Control
     public int Highlight { get => _highlight; set { if (_highlight != value) { _highlight = value; Rebuild(); } } }
     public double CellSize => _scale;
     public Tool Tool { get; set; }
+    /// <summary>Platz der Malfarbe oder -1.</summary>
+    public int PaintColor { get; set; } = -1;
 
-    public void Show(Pattern? pattern, StitchProgress? progress, SKImage? photo)
+    public void Show(Pattern? pattern, PatternEditor? editor, SKImage? photo)
     {
         _strokePointer = null; _pointers.Clear();
-        _progress = progress; _done = null; _doneVersion = -1;
+        _editor = editor; _done = null; _doneVersion = -1;
         bool sameSize = _pattern != null && pattern != null && _pattern.Width == pattern.Width && _pattern.Height == pattern.Height;
         _pattern = pattern; _photo = photo; _highlight = -1;
         if (!sameSize) Fit();
@@ -102,6 +105,7 @@ public sealed class PatternView : Control
     private void Rebuild()
     {
         _scene = _pattern == null ? null : new PatternScene(_pattern, _mode, _highlight, _photo);
+        if (_editor != null) { _editor.TakeDirty(); _cellVersion = _editor.CellVersion; _paletteVersion = _editor.PaletteVersion; }
         InvalidateVisual();
     }
 
@@ -123,21 +127,28 @@ public sealed class PatternView : Control
             // Handballen neben dem Stift nicht beachten; ein zweiter Finger macht aus dem Abhaken eine Zoomgeste,
             // und der Stift hat Vorrang vor einem aufliegenden Finger
             if (_strokeByPen) return;
-            _progress!.Cancel();
+            _editor!.Cancel();
             _strokePointer = null;
             _moved = true;
             InvalidateVisual();
         }
         bool pen = e.Pointer.Type == PointerType.Pen;
         if (pen) _pointers.Clear();
-        if (Tool == Tool.Mark && _progress != null && _mode != ViewMode.Photo && _pointers.Count == 0 && point.Properties is { IsRightButtonPressed: false, IsMiddleButtonPressed: false })
+        StrokeKind? kind = Tool switch
+        {
+            Tool.Mark => StrokeKind.Mark,
+            Tool.Paint when PaintColor >= 0 => point.Properties.IsEraser ? StrokeKind.Erase : StrokeKind.Paint,
+            Tool.Erase => StrokeKind.Erase,
+            _ => null,
+        };
+        if (kind is { } k && _editor != null && _mode != ViewMode.Photo && _pointers.Count == 0 && point.Properties is { IsRightButtonPressed: false, IsMiddleButtonPressed: false })
         {
             _strokePointer = e.Pointer.Id; _strokeByPen = pen;
             // Für den Fall, dass gleich ein zweiter Finger dazukommt
             if (!pen) _pointers[e.Pointer.Id] = p;
             _pressedAt = p; _moved = false; _meter.Start();
             var (cx, cy) = CellAt(p);
-            _progress.Begin(cx, cy, _highlight, point.Properties.IsEraser ? false : null);
+            _editor.Begin(k, cx, cy, k == StrokeKind.Mark ? _highlight : PaintColor, k == StrokeKind.Mark && point.Properties.IsEraser ? false : null);
             e.Pointer.Capture(this);
             InvalidateVisual();
             return;
@@ -157,7 +168,7 @@ public sealed class PatternView : Control
             foreach (var step in e.GetIntermediatePoints(this))
             {
                 var (cx, cy) = CellAt(step.Position);
-                _progress!.Extend(cx, cy);
+                _editor!.Extend(cx, cy);
             }
             if (_pointers.ContainsKey(e.Pointer.Id)) _pointers[e.Pointer.Id] = now;
             e.Handled = true;
@@ -205,7 +216,7 @@ public sealed class PatternView : Control
         if (_strokePointer != pointer.Id) return false;
         _strokePointer = null;
         _pointers.Remove(pointer.Id);
-        _progress!.End();
+        _editor!.End();
         return true;
     }
 
@@ -226,10 +237,17 @@ public sealed class PatternView : Control
         // Ohne gezeichnete Fläche bekäme die Ansicht keine Eingaben
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         if (_scene == null) return;
-        if (_progress != null && _doneVersion != _progress.Version)
+        if (_editor != null && (_cellVersion != _editor.CellVersion || _paletteVersion != _editor.PaletteVersion))
         {
-            _doneVersion = _progress.Version;
-            _done = _progress.Done > 0 ? PatternScene.DoneOverlay(_progress.Pattern) : null;
+            var changed = _editor.TakeDirty();
+            _scene = changed == null || _paletteVersion != _editor.PaletteVersion
+                ? new PatternScene(_editor.Pattern, _mode, _highlight, _photo) : _scene.With(_editor.Pattern, changed);
+            _cellVersion = _editor.CellVersion; _paletteVersion = _editor.PaletteVersion;
+        }
+        if (_editor != null && _doneVersion != _editor.DoneVersion)
+        {
+            _doneVersion = _editor.DoneVersion;
+            _done = _editor.Done > 0 ? PatternScene.DoneOverlay(_editor.Pattern) : null;
         }
         context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _meter, (float)_scale, (float)_ox, (float)_oy));
     }

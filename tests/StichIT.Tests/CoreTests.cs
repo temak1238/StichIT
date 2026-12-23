@@ -137,7 +137,7 @@ public class CoreTests
         Assert.Throws<InvalidDataException>(() => PatternFile.Load(mem));
     }
 
-    private static StitchProgress Progress() =>
+    private static PatternEditor Progress() =>
         new(new Pattern(3, 2, [0, 1, Pattern.Empty, 0, 0, 1], [new(Dmc.Find("310")!, 'X'), new(Dmc.Find("666")!, 'O')]));
 
     [Fact]
@@ -146,23 +146,23 @@ public class CoreTests
         var p = Progress();
         int changes = 0;
         p.Changed += () => changes++;
-        p.Begin(0, 0); p.Extend(2, 0); p.Extend(9, 0);   // über den Rand hinaus und über ein leeres Kästchen
+        p.Begin(StrokeKind.Mark, 0, 0); p.Extend(2, 0); p.Extend(9, 0);   // über den Rand hinaus und über ein leeres Kästchen
         Assert.Equal(2, p.End());
         Assert.Equal((2, 5, 1), (p.Done, p.Total, changes));
-        Assert.Equal([1, 1], p.DoneByColor);
-        p.Begin(0, 1, onlyColor: 1); p.Extend(2, 1); p.End();
-        Assert.Equal([1, 2], p.DoneByColor);
+        Assert.Equal([1, 1], p.DoneByColor.Take(2));
+        p.Begin(StrokeKind.Mark, 0, 1, 1); p.Extend(2, 1); p.End();
+        Assert.Equal([1, 2], p.DoneByColor.Take(2));
         p.Undo(); p.Undo();
         Assert.Equal(0, p.Done);
         p.Redo();
         Assert.Equal(2, p.Done);
-        p.Clear();
+        p.ClearDone();
         Assert.False(p.CanRedo);
         p.Undo();
         Assert.Equal(2, p.Done);
-        p.Begin(0, 1); p.Cancel();
+        p.Begin(StrokeKind.Mark, 0, 1); p.Cancel();
         Assert.Equal(2, p.Done);
-        Assert.Equal(p.Done, new StitchProgress(p.Pattern).Done);
+        Assert.Equal(p.Done, new PatternEditor(p.Pattern).Done);
     }
 
     [Fact]
@@ -180,12 +180,134 @@ public class CoreTests
             return (json, mem);
         }
         Assert.Contains("\"version\":1", Write(p.Pattern).Json);
-        p.Begin(2, 1); p.End();
+        p.Begin(StrokeKind.Mark, 2, 1); p.End();
         var (text, file) = Write(p.Pattern);
         Assert.Contains("\"version\":2", text);
         file.Position = file.Length;
         file.Write(new byte[50]);   // Reste einer längeren alten Datei stören nicht
         file.Position = 0;
         Assert.Equal(p.Pattern.Done, PatternFile.Load(file).Done);
+    }
+
+    private static string Cells(PatternEditor e) => string.Concat(e.Pattern.Cells.Select(c => c == Pattern.Empty ? "." : c.ToString()));
+
+    private static PatternEditor Editor(string cells, int w) => new(new Pattern(w, cells.Length / w,
+        cells.Select(c => c == '.' ? Pattern.Empty : (byte)(c - '0')).ToArray(), [new(Dmc.Find("310")!, 'X'), new(Dmc.Find("666")!, 'O')]));
+
+    [Fact]
+    public void Malen_und_Radieren_entfernen_Haken_nur_bei_geänderten_Stichen()
+    {
+        var e = Editor("0101..", 6);
+        e.Begin(StrokeKind.Mark, 0, 0); e.Extend(5, 0); e.End();
+        Assert.Equal(4, e.Done);
+        e.Begin(StrokeKind.Paint, 0, 0, 0); e.Extend(4, 0); e.End();
+        Assert.Equal("00000.", Cells(e));
+        Assert.Equal((2, 5), (e.Done, e.Total));
+        e.Begin(StrokeKind.Erase, 0, 0); e.End();
+        Assert.Equal((".0000.", 1, 4), (Cells(e), e.Done, e.Total));
+        e.Undo(); e.Undo();
+        Assert.Equal(("0101..", 4, 4), (Cells(e), e.Done, e.Total));
+        Assert.Equal([2, 2], e.TotalByColor.Take(2));
+        e.Begin(StrokeKind.Paint, 0, 0, 1); e.Extend(3, 0); e.Cancel();
+        Assert.Equal(("0101..", 4), (Cells(e), e.Done));
+        Assert.Throws<ArgumentOutOfRangeException>(() => e.Begin(StrokeKind.Paint, 0, 0, 7));
+    }
+
+    [Fact]
+    public void Füllen_bleibt_in_der_Fläche()
+    {
+        var e = Editor("0010" + "0110" + "1000" + "..00", 4);
+        Assert.Equal(3, e.Fill(0, 0, 1));   // die schräg anliegende Fläche rechts bleibt
+        Assert.Equal("1110" + "1110" + "1000" + "..00", Cells(e));
+        Assert.Equal(0, e.Fill(0, 0, 1));
+        Assert.Equal(2, e.Fill(0, 3, 0));   // leere Fläche
+        e.Undo(); e.Undo();
+        Assert.Equal("0010" + "0110" + "1000" + "..00", Cells(e));
+    }
+
+    [Fact]
+    public void Garn_ersetzen_tauscht_oder_legt_zusammen()
+    {
+        var e = Editor("0101", 4);
+        e.Begin(StrokeKind.Mark, 0, 0); e.Extend(1, 0); e.End();
+        Assert.Equal(1, e.ReplaceThread(1, Dmc.Find("700")!));
+        Assert.Equal(("0101", "700", 'O', 2), (Cells(e), e.Pattern.Colors[1].Thread.Id, e.Pattern.Colors[1].Symbol, e.Done));
+        Assert.Equal(0, e.ReplaceThread(1, Dmc.Find("310")!));
+        Assert.Equal(("0000", 2, true), (Cells(e), e.Done, e.Pattern.Colors[1].Hidden));
+
+        // Verborgene Plätze stehen nicht in der Datei
+        using var mem = new MemoryStream();
+        PatternFile.Save(e.Pattern, mem); mem.Position = 0;
+        Assert.Equal("310", Assert.Single(PatternFile.Load(mem).Colors).Thread.Id);
+
+        // … werden wiederverwendet und lassen sich trotzdem zurücknehmen
+        Assert.Equal(1, e.AddThread(Dmc.Find("BLANC")!));
+        Assert.Equal(2, e.AddThread(Dmc.Find("444")!));
+        Assert.Equal(1, e.AddThread(Dmc.Find("BLANC")!));
+        for (int i = 0; i < 4; i++) e.Undo();
+        Assert.Equal(("0101", "666", 2), (Cells(e), e.Pattern.Colors[1].Thread.Id, e.Pattern.Colors.Count));
+        while (e.CanRedo) e.Redo();
+        Assert.Equal(("0000", 3), (Cells(e), e.Pattern.Colors.Count));
+    }
+
+    [Fact]
+    public void Verborgener_Platz_vor_benutzten_verschiebt_beim_Speichern_nichts()
+    {
+        var e = Editor("0101", 4);
+        int c = e.AddThread(Dmc.Find("444")!);
+        e.Begin(StrokeKind.Paint, 3, 0, c); e.End();
+        e.ReplaceThread(0, Dmc.Find("666")!);
+        using var mem = new MemoryStream();
+        PatternFile.Save(e.Pattern, mem); mem.Position = 0;
+        var q = PatternFile.Load(mem);
+        Assert.Equal(["666", "666", "666", "444"], q.Cells.Select(x => q.Colors[x].Thread.Id));
+    }
+
+    [Fact]
+    public void Mehr_als_60_Garne_gehen_nicht()
+    {
+        var e = Editor("01", 2);
+        var symbols = new HashSet<char>();
+        foreach (var t in Dmc.Threads.Where(t => t.Id is not ("310" or "666")).Take(58)) Assert.True(e.AddThread(t) >= 0);
+        Assert.All(e.Pattern.Colors, x => Assert.True(symbols.Add(x.Symbol)));
+        Assert.Equal(-1, e.AddThread(Dmc.Threads[200]));
+    }
+
+    [Fact]
+    public void Zufällige_Änderungen_lassen_sich_vollständig_zurücknehmen()
+    {
+        var rnd = new Random(5);
+        var e = Editor(string.Concat(Enumerable.Range(0, 400).Select(_ => "01."[rnd.Next(3)])), 20);
+        string before = Cells(e);
+        int Slot() { int s; do s = rnd.Next(e.Pattern.Colors.Count); while (e.Pattern.Colors[s].Hidden); return s; }
+        for (int i = 0; i < 300; i++)
+            switch (rnd.Next(6))
+            {
+                case 0: e.AddThread(Dmc.Threads[rnd.Next(12)]); break;
+                case 1: e.ReplaceThread(Slot(), Dmc.Threads[rnd.Next(12)]); break;
+                case 2: e.Fill(rnd.Next(20), rnd.Next(20), Slot()); break;
+                default: e.Begin((StrokeKind)rnd.Next(3), rnd.Next(20), rnd.Next(20), Slot()); e.Extend(rnd.Next(20), rnd.Next(20)); e.End(); break;
+            }
+        var fresh = new PatternEditor(e.Pattern);
+        Assert.Equal((fresh.Done, fresh.Total), (e.Done, e.Total));
+        Assert.Equal(fresh.TotalByColor, e.TotalByColor);
+        Assert.Equal(fresh.DoneByColor, e.DoneByColor);
+        string after = Cells(e);
+        while (e.CanUndo) e.Undo();
+        Assert.Equal((before, 0, 2), (Cells(e), e.Done, e.Pattern.Colors.Count));
+        while (e.CanRedo) e.Redo();
+        Assert.Equal(after, Cells(e));
+    }
+
+    [Fact]
+    public void Foto_und_Einstellungen_stehen_in_der_Datei()
+    {
+        var p = Editor("01", 2).Pattern;
+        p.Source = new PatternSource([1, 2, 3], new ConvertOptions(120, 33, false), true);
+        using var mem = new MemoryStream();
+        PatternFile.Save(p, mem); mem.Position = 0;
+        var s = PatternFile.Load(mem).Source!;
+        Assert.Equal([1, 2, 3], s.Photo);
+        Assert.Equal((new ConvertOptions(120, 33, false), true), (s.Options, s.Edited));
     }
 }

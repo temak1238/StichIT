@@ -8,11 +8,12 @@ Macht aus Bildern Stickmuster für Kreuzstich mit DMC-Garnen, für Windows und A
 - fertige Größe in cm je nach Stoff
 - Ansicht mit Farben, Symbolen oder beidem, Zehnerraster und Linealen, Vergleich mit dem Foto
 - stufenlos zoomen und verschieben (Finger, Stift, Maus), eine Garnfarbe hervorheben, Kästchen antippen
-- **Abhaken:** Werkzeug „Hand“ verschiebt, „Stift“ hakt gestickte Stiche ab, mit Stift, Finger oder Maus. Ist ein Garn gewählt, wird nur dieses abgehakt. Rückgängig, Fortschritt gesamt und je Garn
+- **Abhaken:** Werkzeug „Hand“ verschiebt, „Abhaken“ markiert gestickte Stiche, mit Stift, Finger oder Maus. Ist ein Garn gewählt, wird nur dieses abgehakt. Rückgängig, Fortschritt gesamt und je Garn
+- **Bearbeiten:** malen, radieren, Flächen füllen, Garn mit der Pipette aufnehmen, Garne hinzufügen, ersetzen und zusammenlegen
 - der Arbeitsstand wird laufend gesichert und beim nächsten Start geöffnet
-- Muster samt Fortschritt als `.stichit`-Datei speichern und auf dem anderen Gerät öffnen
+- Muster samt Fortschritt, Foto und Einstellungen als `.stichit`-Datei speichern und auf dem anderen Gerät öffnen
 
-Geplant sind Bearbeiten, Teil- und Rückstiche, PDF-Ausgabe und Austausch per OXS, siehe [docs/Konzept.md](docs/Konzept.md).
+Geplant sind Teil- und Rückstiche, PDF-Ausgabe und Austausch per OXS, siehe [docs/Konzept.md](docs/Konzept.md).
 
 Alles läuft auf dem Gerät. Die App braucht kein Internet und keine Berechtigungen.
 

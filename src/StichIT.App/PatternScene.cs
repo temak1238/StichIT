@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using SkiaSharp;
 using StichIT.Core;
 
@@ -12,18 +13,20 @@ public sealed class PatternScene
     private const int Glyph = 64, AtlasColumns = 8, Block = 32;
     private static readonly SKSamplingOptions Sharp = new(SKFilterMode.Nearest), Soft = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
-    private readonly Pattern _p;
+    private readonly int _width, _height;
+    private readonly byte[] _data;   // Kopie: Der Render-Thread liest, während weiter gemalt wird
     private readonly ViewMode _mode;
-    private readonly SKImage _cells, _paper, _atlas;
+    private readonly SKImage _cells, _atlas;
+    private readonly SKImage? _paper;
     private readonly SKImage? _photo;
-    private readonly SKColor[] _ink;
-    private readonly Dictionary<int, SymbolBlock> _blocks = new();
+    private readonly SKColor[] _fill, _pale, _ink;
+    private readonly ConcurrentDictionary<int, SymbolBlock> _blocks = new();
     private sealed record SymbolBlock(SKRect[] Sprites, SKRotationScaleMatrix[] Places, SKColor[] Colors);
 
     public PatternScene(Pattern p, ViewMode mode, int highlight, SKImage? photo)
     {
-        _p = p; _mode = mode; _photo = photo;
-        var fill = new SKColor[p.Colors.Count]; var pale = new SKColor[p.Colors.Count];
+        _width = p.Width; _height = p.Height; _data = (byte[])p.Cells.Clone(); _mode = mode; _photo = photo;
+        var fill = _fill = new SKColor[p.Colors.Count]; var pale = _pale = new SKColor[p.Colors.Count];
         _ink = new SKColor[p.Colors.Count];
         for (int i = 0; i < fill.Length; i++)
         {
@@ -35,10 +38,25 @@ public sealed class PatternScene
             bool dark = (mode == ViewMode.Symbol ? pale[i] : fill[i]).ToLuma() < 0.5f;
             _ink[i] = faded ? new SKColor(0xC4, 0xC8, 0xCE) : dark ? SKColors.White : SKColors.Black;
         }
-        _cells = Raster(p, fill);
-        _paper = Raster(p, pale);
+        _cells = Raster(fill);
+        _paper = mode == ViewMode.Symbol ? Raster(pale) : null;
         _atlas = Atlas(p);
     }
+
+    /// <summary>Gleiche Farben und Ansicht, nur einzelne Kästchen geändert.</summary>
+    private PatternScene(PatternScene old, Pattern p, int[] changed)
+    {
+        _width = p.Width; _height = p.Height; _data = (byte[])p.Cells.Clone();
+        (_mode, _photo, _fill, _pale, _ink, _atlas) = (old._mode, old._photo, old._fill, old._pale, old._ink, old._atlas);
+        _cells = Raster(_fill);
+        _paper = _mode == ViewMode.Symbol ? Raster(_pale) : null;
+        var stale = changed.Select(i => Key(i % _width / Block, i / _width / Block)).ToHashSet();
+        foreach (var (key, block) in old._blocks) if (!stale.Contains(key)) _blocks[key] = block;
+    }
+
+    public PatternScene With(Pattern p, int[] changed) => new(this, p, changed);
+
+    private static int Key(int bx, int by) => by * 1000 + bx;
 
     private static SKColor Mix(SKColor c, float share)
     {
@@ -47,15 +65,14 @@ public sealed class PatternScene
     }
 
     /// <summary>Ein Bildpunkt je Kästchen; vergrößert wird beim Zeichnen.</summary>
-    private static SKImage Raster(Pattern p, SKColor[] colors)
+    private SKImage Raster(SKColor[] colors)
     {
-        using var bmp = new SKBitmap(new SKImageInfo(p.Width, p.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
-        var px = bmp.GetPixelSpan();
-        for (int i = 0; i < p.Cells.Length; i++)
-        {
-            var c = p.Cells[i] == Pattern.Empty ? SKColors.White : colors[p.Cells[i]];
-            px[i * 4] = c.Red; px[i * 4 + 1] = c.Green; px[i * 4 + 2] = c.Blue; px[i * 4 + 3] = 255;
-        }
+        using var bmp = new SKBitmap(new SKImageInfo(_width, _height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        var table = new uint[256];
+        Array.Fill(table, 0xFFFFFFFFu);
+        for (int i = 0; i < colors.Length; i++) table[i] = 0xFF000000u | (uint)colors[i].Blue << 16 | (uint)colors[i].Green << 8 | colors[i].Red;   // ABGR
+        var px = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bmp.GetPixelSpan());
+        for (int i = 0; i < px.Length; i++) px[i] = table[_data[i]];
         return SKImage.FromBitmap(bmp);
     }
 
@@ -93,14 +110,14 @@ public sealed class PatternScene
         paint.Color = new SKColor(0x16, 0x1A, 0x21);
         canvas.DrawRect(0, 0, width, height, paint);
         paint.Color = SKColors.Black;
-        var area = new SKRect(ox, oy, ox + _p.Width * scale, oy + _p.Height * scale);
+        var area = new SKRect(ox, oy, ox + _width * scale, oy + _height * scale);
         if (_mode == ViewMode.Photo && _photo != null) { canvas.DrawImage(_photo, area, Soft, paint); return; }
 
         bool symbols = _mode != ViewMode.Color && scale >= 7;
-        canvas.DrawImage(_mode == ViewMode.Symbol && symbols ? _paper : _cells, area, scale < 1 ? Soft : Sharp, paint);
+        canvas.DrawImage(_paper != null && symbols ? _paper : _cells, area, scale < 1 ? Soft : Sharp, paint);
 
-        int x0 = Math.Max(0, (int)MathF.Floor(-ox / scale)), x1 = Math.Min(_p.Width, (int)MathF.Ceiling((width - ox) / scale));
-        int y0 = Math.Max(0, (int)MathF.Floor(-oy / scale)), y1 = Math.Min(_p.Height, (int)MathF.Ceiling((height - oy) / scale));
+        int x0 = Math.Max(0, (int)MathF.Floor(-ox / scale)), x1 = Math.Min(_width, (int)MathF.Ceiling((width - ox) / scale));
+        int y0 = Math.Max(0, (int)MathF.Floor(-oy / scale)), y1 = Math.Min(_height, (int)MathF.Ceiling((height - oy) / scale));
         if (x0 >= x1 || y0 >= y1) return;
 
         if (symbols)
@@ -121,13 +138,13 @@ public sealed class PatternScene
 
     private SymbolBlock BlockAt(int bx, int by)
     {
-        int key = by * 1000 + bx;
+        int key = Key(bx, by);
         if (_blocks.TryGetValue(key, out var block)) return block;
         var sprites = new List<SKRect>(Block * Block); var places = new List<SKRotationScaleMatrix>(Block * Block); var colors = new List<SKColor>(Block * Block);
-        for (int y = by * Block; y < Math.Min(_p.Height, (by + 1) * Block); y++)
-            for (int x = bx * Block; x < Math.Min(_p.Width, (bx + 1) * Block); x++)
+        for (int y = by * Block; y < Math.Min(_height, (by + 1) * Block); y++)
+            for (int x = bx * Block; x < Math.Min(_width, (bx + 1) * Block); x++)
             {
-                byte c = _p[x, y];
+                byte c = _data[y * _width + x];
                 if (c == Pattern.Empty) continue;
                 sprites.Add(SKRect.Create(c % AtlasColumns * Glyph, c / AtlasColumns * Glyph, Glyph, Glyph));
                 places.Add(new SKRotationScaleMatrix(1f / Glyph, 0, x, y));

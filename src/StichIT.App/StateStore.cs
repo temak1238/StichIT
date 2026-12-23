@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using StichIT.Core;
@@ -6,7 +7,8 @@ namespace StichIT.App;
 
 /// <param name="Bookmark">Merkzeichen der zuletzt gespeicherten Datei, um ohne Nachfrage weiterzuspeichern.</param>
 /// <param name="Unsaved">Fortschritt, der noch in keiner Datei steht.</param>
-public sealed record StateInfo(string Name, string? Bookmark, bool Unsaved);
+/// <param name="PhotoFile">Datei mit dem Foto daneben, damit es nicht bei jedem Haken neu geschrieben wird.</param>
+public sealed record StateInfo(string Name, string? Bookmark, bool Unsaved, string? PhotoFile = null, ConvertOptions? Options = null, bool Edited = false);
 
 [JsonSerializable(typeof(StateInfo))]
 internal sealed partial class StateJson : JsonSerializerContext;
@@ -16,6 +18,8 @@ public sealed class StateStore(string folder)
 {
     private readonly object _lock = new();
     private int _written;
+    private byte[]? _photo;
+    private string? _photoFile;
     private string PatternPath => Path.Combine(folder, "stand" + PatternFile.Extension);
     private string InfoPath => Path.Combine(folder, "stand.json");
 
@@ -23,14 +27,23 @@ public sealed class StateStore(string folder)
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "StichIT"));
 
     /// <param name="number">Laufende Nummer; ein älterer Stand überschreibt nie einen neueren.</param>
-    public void Save(byte[] pattern, StateInfo info, int number)
+    public void Save(byte[] pattern, StateInfo info, PatternSource? source, int number)
     {
         lock (_lock)
         {
             if (number < _written) return;
             Directory.CreateDirectory(folder);
+            if (!ReferenceEquals(_photo, source?.Photo))
+            {
+                // Eigener Name je Foto: Das alte bleibt liegen, bis der neue Stand vollständig ist
+                _photoFile = source == null ? null : $"foto-{Convert.ToHexString(SHA256.HashData(source.Photo))[..16]}";
+                if (_photoFile != null && !File.Exists(Path.Combine(folder, _photoFile))) Replace(Path.Combine(folder, _photoFile), source!.Photo);
+                _photo = source?.Photo;
+            }
+            info = info with { PhotoFile = _photoFile, Options = source?.Options, Edited = source?.Edited ?? false };
             Replace(PatternPath, pattern);
             Replace(InfoPath, JsonSerializer.SerializeToUtf8Bytes(info, StateJson.Default.StateInfo));
+            foreach (var f in Directory.EnumerateFiles(folder, "foto-*")) if (Path.GetFileName(f) != _photoFile) File.Delete(f);
             _written = number;
         }
     }
@@ -46,6 +59,11 @@ public sealed class StateStore(string folder)
             StateInfo info = new("Muster", null, true);
             try { info = JsonSerializer.Deserialize(File.ReadAllBytes(InfoPath), StateJson.Default.StateInfo) ?? info; }
             catch (Exception e) when (e is IOException or JsonException) { }
+            if (info is { PhotoFile: { } name, Options: { } options } && Path.GetFileName(name) == name && File.Exists(Path.Combine(folder, name)))
+            {
+                p.Source = new PatternSource(File.ReadAllBytes(Path.Combine(folder, name)), options, info.Edited);
+                _photo = p.Source.Photo; _photoFile = name;
+            }
             return (p, info);
         }
     }

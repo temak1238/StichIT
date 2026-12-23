@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -103,14 +104,22 @@ public partial class MainView : UserControl
         AskSecondary.Click += (_, _) => _asking?.TrySetResult(Answer.Secondary);
         AskCancel.Click += (_, _) => _asking?.TrySetResult(Answer.Cancel);
 
-        foreach (var (button, tool) in new[] { (ToolHand, Tool.Hand), (ToolMark, Tool.Mark), (ToolPaint, Tool.Paint), (ToolErase, Tool.Erase), (ToolFill, Tool.Fill), (ToolPick, Tool.Pick) })
+        foreach (var (button, tool) in new[] { (ToolHand, Tool.Hand), (ToolMark, Tool.Mark), (ToolPaint, Tool.Paint), (ToolLine, Tool.Line), (ToolErase, Tool.Erase), (ToolFill, Tool.Fill), (ToolPick, Tool.Pick) })
             button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) UseTool(tool); };
         Undo.Click += (_, _) => _editor?.Undo();
         Redo.Click += (_, _) => _editor?.Redo();
         ResetProgress.Click += (_, _) => { _editor?.ClearDone(); Status.Text = "Alle Haken entfernt. „Rückgängig“ holt sie zurück."; };
         ModeBox.SelectionChanged += (_, _) => View.Mode = (ViewMode)Math.Max(0, ModeBox.SelectedIndex);
         FitButton.Click += (_, _) => View.Fit();
-        ToggleSide.Click += (_, _) => Side.IsVisible = !Side.IsVisible;
+        ToggleSide.Click += (_, _) =>
+        {
+            Side.IsVisible = !Side.IsVisible;
+            // Ohne Menü rückt die Werkzeugleiste neben ☰
+            Toolbar.Margin = Side.IsVisible ? new Thickness(8, 10, 8, 4) : new Thickness(64, 10, 8, 4);
+        };
+        ShapeBox.SelectionChanged += (_, _) => { View.Shape = (StitchShape)Math.Max(0, ShapeBox.SelectedIndex); ShowHint(); };
+        EraseBox.SelectionChanged += (_, _) => { View.EraseLines = EraseBox.SelectedIndex == 1; ShowHint(); };
+        SnapBox.SelectionChanged += (_, _) => View.SnapToHalf = SnapBox.SelectedIndex == 1;
         ColorList.SelectionChanged += (_, _) => { if (!_syncing) SelectSlot((ColorList.SelectedItem as ColorRow)?.Slot ?? -1); };
         View.CellTapped += CellTapped;
         View.SpeedMeasured += fps => Speed.Text = $"{fps:0} Bilder/s";
@@ -128,12 +137,13 @@ public partial class MainView : UserControl
 
     // ------------------------------------------------------------------ Werkzeuge und Garnliste
 
-    private static bool IsEditing(Tool t) => t is Tool.Paint or Tool.Erase or Tool.Fill or Tool.Pick;
+    private static bool IsEditing(Tool t) => t is Tool.Paint or Tool.Line or Tool.Erase or Tool.Fill or Tool.Pick;
 
     private void UseTool(Tool tool)
     {
         View.Tool = tool;
-        if (tool is Tool.Paint or Tool.Fill && _paintSlot < 0 && _rows.Length > 0) _paintSlot = _markSlot >= 0 ? _markSlot : _rows[0].Slot;
+        ShapeBox.IsVisible = tool == Tool.Paint; EraseBox.IsVisible = tool == Tool.Erase; SnapBox.IsVisible = tool == Tool.Line;
+        if (tool is Tool.Paint or Tool.Line or Tool.Fill && _paintSlot < 0 && _rows.Length > 0) _paintSlot = _markSlot >= 0 ? _markSlot : _rows[0].Slot;
         ApplySelection();
         ShowHint();
     }
@@ -170,13 +180,16 @@ public partial class MainView : UserControl
                 int n = _editor.Fill(x, y, _paintSlot);
                 Status.Text = n > 0 ? $"{N(n)} Stiche gefüllt." : "Die Fläche hat schon diese Farbe.";
                 return;
-            case Tool.Pick when c != Pattern.Empty:
-                _paintSlot = c;
+            case Tool.Pick when c != Pattern.Empty || _editor.PartsAt(x, y).Count > 0:
+                _paintSlot = c != Pattern.Empty ? c : _editor.PartsAt(x, y)[^1].Color;
                 ToolPaint.IsChecked = true;
                 ColorList.ScrollIntoView(ColorList.SelectedIndex);
                 return;
         }
-        string what = c == Pattern.Empty ? "leer" : $"DMC {_pattern.Colors[c].Thread.DisplayId}, Symbol {_pattern.Colors[c].Symbol}";
+        string Describe(int slot) => $"DMC {_pattern.Colors[slot].Thread.DisplayId}, Symbol {_pattern.Colors[slot].Symbol}";
+        var parts = _editor.PartsAt(x, y);
+        string what = c != Pattern.Empty ? Describe(c) : parts.Count == 0 ? "leer"
+            : string.Join(" · ", parts.Select(s => (s.Kind is PartKind.HalfUp or PartKind.HalfDown ? "halb " : "viertel ") + Describe(s.Color)));
         Status.Text = $"Spalte {x + 1}, Reihe {y + 1}: {what}";
     }
 
@@ -188,10 +201,13 @@ public partial class MainView : UserControl
         {
             Tool.Mark when _markSlot >= 0 => $"Es wird nur {Name(_markSlot)} abgehakt. Zwei Finger verschieben und zoomen.",
             Tool.Mark => "Über die Stiche streichen hakt ab, bei erledigten entfernt es den Haken. Zwei Finger verschieben und zoomen.",
-            Tool.Paint or Tool.Fill when _paintSlot < 0 => "Erst links ein Garn wählen.",
+            Tool.Paint or Tool.Line or Tool.Fill when _paintSlot < 0 => "Erst links ein Garn wählen.",
+            Tool.Line => $"Linie von Punkt zu Punkt ziehen, Garn: {Name(_paintSlot)}.",
+            Tool.Paint when View.Shape == StitchShape.Quarter => $"Malt Viertelstiche mit {Name(_paintSlot)}: die passende Ecke im Kästchen treffen.",
             Tool.Paint => $"Malt mit {Name(_paintSlot)}. Anderes Garn links wählen oder mit der Pipette aufnehmen.",
             Tool.Fill => $"Fläche antippen, um sie mit {Name(_paintSlot)} zu füllen.",
-            Tool.Erase => "Über die Stiche streichen entfernt sie.",
+            Tool.Erase when View.EraseLines => "Über Rückstiche streichen entfernt sie, die Kreuzstiche bleiben.",
+            Tool.Erase => "Über die Stiche streichen entfernt sie, Rückstiche bleiben.",
             Tool.Pick => "Kästchen antippen, um mit seinem Garn zu malen.",
             _ => "Garn antippen: Farbe hervorheben. Kästchen antippen: Garn anzeigen.",
         };
@@ -203,7 +219,7 @@ public partial class MainView : UserControl
         int slot = ed.AddThread(t);
         if (slot < 0) { Status.Text = $"Ein Muster hat höchstens {Pattern.MaxColors} Garne. Erst zwei zusammenlegen („Garn ersetzen“)."; return; }
         _paintSlot = slot;
-        if (View.Tool is Tool.Paint or Tool.Fill) { ApplySelection(); ShowHint(); } else ToolPaint.IsChecked = true;
+        if (View.Tool is Tool.Paint or Tool.Line or Tool.Fill) { ApplySelection(); ShowHint(); } else ToolPaint.IsChecked = true;
         ColorList.ScrollIntoView(ColorList.SelectedIndex);
     }
 
@@ -212,7 +228,7 @@ public partial class MainView : UserControl
         if (_editor is not { } ed || _pattern is not { } p || ColorList.SelectedItem is not ColorRow row) return;
         var old = p.Colors[row.Slot].Thread;
         if (await PickThreadAsync($"DMC {old.DisplayId} überall ersetzen durch …", old) is not { } t || _editor != ed) return;
-        int stitches = ed.TotalByColor[row.Slot];
+        int stitches = ed.TotalByColor[row.Slot] + ed.LinesByColor[row.Slot];
         // Vorher merken: Beim Zusammenlegen verschwindet der alte Platz aus der Liste
         bool paint = _paintSlot == row.Slot, mark = _markSlot == row.Slot;
         int slot = ed.ReplaceThread(row.Slot, t);
@@ -442,7 +458,7 @@ public partial class MainView : UserControl
         foreach (var r in _rows)
         {
             int done = ed.DoneByColor[r.Slot], total = ed.TotalByColor[r.Slot];
-            r.Count = done == 0 ? N(total) : done == total ? "fertig" : $"{N(done)} / {N(total)}";
+            r.Count = total == 0 && ed.LinesByColor[r.Slot] > 0 ? "Rückstich" : done == 0 ? N(total) : done == total ? "fertig" : $"{N(done)} / {N(total)}";
         }
         ListHead.Text = $"{_rows.Length} Garne, {N(ed.Total)} Stiche";
         Undo.IsEnabled = ed.CanUndo; Redo.IsEnabled = ed.CanRedo;

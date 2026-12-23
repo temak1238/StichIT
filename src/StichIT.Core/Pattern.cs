@@ -6,8 +6,19 @@ public sealed record PatternColor(Thread Thread, char Symbol, bool Hidden = fals
 
 public enum PartKind { HalfUp, HalfDown, QuarterTopLeft, QuarterTopRight, QuarterBottomLeft, QuarterBottomRight }
 
-/// <summary>Teilstich in einem Kästchen (Halb- oder Viertelstich).</summary>
-public sealed record PartStitch(int X, int Y, PartKind Kind, int Color);
+/// <summary>Teilstich in einem Kästchen (Halb- oder Viertelstich). HalfUp läuft wie „/“, HalfDown wie „\“.</summary>
+public sealed record PartStitch(int X, int Y, PartKind Kind, int Color, bool Done = false)
+{
+    /// <summary>Liegen beide auf demselben Fadenweg? Ein Viertel und der halbe Stich quer dazu ergeben einen Dreiviertelstich.</summary>
+    public static bool Overlap(PartKind a, PartKind b) => a == b || Covers(a, b) || Covers(b, a);
+
+    private static bool Covers(PartKind half, PartKind quarter) => half switch
+    {
+        PartKind.HalfUp => quarter is PartKind.QuarterBottomLeft or PartKind.QuarterTopRight,
+        PartKind.HalfDown => quarter is PartKind.QuarterTopLeft or PartKind.QuarterBottomRight,
+        _ => false,
+    };
+}
 
 /// <summary>Rückstich zwischen zwei Punkten in halben Kästchen (2 = eine Kästchenbreite).</summary>
 public sealed record BackStitch(int X1, int Y1, int X2, int Y2, int Color);
@@ -33,7 +44,7 @@ public sealed class Pattern
     /// <summary>Gestickte Kästchen. Geändert wird ein Muster nur über <see cref="PatternEditor"/>.</summary>
     public bool[] Done { get; }
     public PatternSource? Source { get; set; }
-    public List<PartStitch> PartStitches { get; } = new();
+    public HashSet<PartStitch> PartStitches { get; } = new();
     public List<BackStitch> BackStitches { get; } = new();
 
     public Pattern(int width, int height, byte[] cells, IReadOnlyList<PatternColor> colors)

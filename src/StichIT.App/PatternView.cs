@@ -15,6 +15,8 @@ public enum Tool
     /// <summary>Verschieben, Antippen meldet das Kästchen.</summary>
     Hand,
     Mark, Paint, Erase,
+    /// <summary>Rückstich von Punkt zu Punkt ziehen.</summary>
+    Line,
     /// <summary>Wirkt beim Antippen, Ziehen verschiebt.</summary>
     Fill, Pick,
 }
@@ -28,6 +30,11 @@ public sealed class PatternView : Control
     private Pattern? _pattern;
     private PatternEditor? _editor;
     private SKImage? _done;
+    private StitchLayer? _layer;
+    private int _layerVersion = -1;
+    /// <summary>Rückstich, der gerade gezogen wird.</summary>
+    private BackStitch? _line;
+    private Point _erasedAt;
     private int _doneVersion = -1, _cellVersion = -1, _paletteVersion = -1;
     private int? _strokePointer;
     private bool _strokeByPen;
@@ -57,10 +64,16 @@ public sealed class PatternView : Control
     public Tool Tool { get; set; }
     /// <summary>Platz der Malfarbe oder -1.</summary>
     public int PaintColor { get; set; } = -1;
+    /// <summary>Stichart beim Malen.</summary>
+    public StitchShape Shape { get; set; }
+    /// <summary>Der Radierer entfernt Rückstiche statt Kreuz- und Teilstichen.</summary>
+    public bool EraseLines { get; set; }
+    /// <summary>Rückstiche rasten auch auf halben Kästchen ein, sonst nur auf den Ecken.</summary>
+    public bool SnapToHalf { get; set; }
 
     public void Show(Pattern? pattern, PatternEditor? editor, SKImage? photo)
     {
-        _strokePointer = null; _pointers.Clear();
+        _strokePointer = null; _pointers.Clear(); _line = null;
         _editor = editor; _done = null; _doneVersion = -1;
         bool sameSize = _pattern != null && pattern != null && _pattern.Width == pattern.Width && _pattern.Height == pattern.Height;
         _pattern = pattern; _photo = photo; _highlight = -1;
@@ -105,6 +118,7 @@ public sealed class PatternView : Control
     private void Rebuild()
     {
         _scene = _pattern == null ? null : new PatternScene(_pattern, _mode, _highlight, _photo);
+        _layer = null;
         if (_editor != null) { _editor.TakeDirty(); _cellVersion = _editor.CellVersion; _paletteVersion = _editor.PaletteVersion; }
         InvalidateVisual();
     }
@@ -128,7 +142,7 @@ public sealed class PatternView : Control
             // und der Stift hat Vorrang vor einem aufliegenden Finger
             if (_strokeByPen) return;
             _editor!.Cancel();
-            _strokePointer = null;
+            _strokePointer = null; _line = null;
             _moved = true;
             InvalidateVisual();
         }
@@ -138,17 +152,31 @@ public sealed class PatternView : Control
         {
             Tool.Mark => StrokeKind.Mark,
             Tool.Paint when PaintColor >= 0 => point.Properties.IsEraser ? StrokeKind.Erase : StrokeKind.Paint,
-            Tool.Erase => StrokeKind.Erase,
+            Tool.Erase => EraseLines ? StrokeKind.EraseLines : StrokeKind.Erase,
+            Tool.Line when point.Properties.IsEraser => StrokeKind.EraseLines,
             _ => null,
         };
-        if (kind is { } k && _editor != null && _mode != ViewMode.Photo && _pointers.Count == 0 && point.Properties is { IsRightButtonPressed: false, IsMiddleButtonPressed: false })
+        bool line = Tool == Tool.Line && kind == null && PaintColor >= 0;
+        if ((kind != null || line) && _editor != null && _mode != ViewMode.Photo && _pointers.Count == 0 && point.Properties is { IsRightButtonPressed: false, IsMiddleButtonPressed: false })
         {
             _strokePointer = e.Pointer.Id; _strokeByPen = pen;
             // Für den Fall, dass gleich ein zweiter Finger dazukommt
             if (!pen) _pointers[e.Pointer.Id] = p;
             _pressedAt = p; _moved = false; _meter.Start();
-            var (cx, cy) = CellAt(p);
-            _editor.Begin(k, cx, cy, k == StrokeKind.Mark ? _highlight : PaintColor, k == StrokeKind.Mark && point.Properties.IsEraser ? false : null);
+            if (line)
+            {
+                var (sx, sy) = Snap(p);
+                _line = new BackStitch(sx, sy, sx, sy, PaintColor);
+            }
+            else
+            {
+                var k = kind!.Value;
+                _quarter = k == StrokeKind.Paint && Shape == StitchShape.Quarter;
+                var (cx, cy) = StrokeCell(p);
+                _editor.Begin(k, cx, cy, k == StrokeKind.Mark ? _highlight : PaintColor, k == StrokeKind.Mark && point.Properties.IsEraser ? false : null, Shape);
+                _erasedAt = p;
+                Erase(p);
+            }
             e.Pointer.Capture(this);
             InvalidateVisual();
             return;
@@ -167,8 +195,15 @@ public sealed class PatternView : Control
         {
             foreach (var step in e.GetIntermediatePoints(this))
             {
-                var (cx, cy) = CellAt(step.Position);
+                if (_line != null)
+                {
+                    var (sx, sy) = Snap(step.Position);
+                    _line = _line with { X2 = sx, Y2 = sy };
+                    continue;
+                }
+                var (cx, cy) = StrokeCell(step.Position);
                 _editor!.Extend(cx, cy);
+                Erase(step.Position);
             }
             if (_pointers.ContainsKey(e.Pointer.Id)) _pointers[e.Pointer.Id] = now;
             e.Handled = true;
@@ -197,7 +232,7 @@ public sealed class PatternView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (EndStroke(e.Pointer)) return;
+        if (EndStroke(e.Pointer, true)) return;
         if (!_pointers.Remove(e.Pointer.Id) || _pointers.Count > 0 || _pattern == null) return;
         if (_moved) { if (_meter.Stop() is { } fps) SpeedMeasured?.Invoke(fps); return; }
         var (x, y) = CellAt(_pressedAt);
@@ -207,17 +242,52 @@ public sealed class PatternView : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        if (EndStroke(e.Pointer)) return;
+        if (EndStroke(e.Pointer, false)) return;
         _pointers.Remove(e.Pointer.Id);
     }
 
-    private bool EndStroke(IPointer pointer)
+    /// <param name="finished">false = vom System abgebrochen; ein halb gezogener Rückstich verfällt dann.</param>
+    private bool EndStroke(IPointer pointer, bool finished)
     {
         if (_strokePointer != pointer.Id) return false;
         _strokePointer = null;
         _pointers.Remove(pointer.Id);
         _editor!.End();
+        if (_line is { } l)
+        {
+            _line = null;
+            if (finished) _editor.AddLine(l);
+            InvalidateVisual();
+        }
         return true;
+    }
+
+    /// <summary>Radierer für Rückstiche entlang der Bewegung, auch bei schnellen Zügen lückenlos.</summary>
+    private void Erase(Point to)
+    {
+        // Mindestens 10 Punkte Fangbereich, damit es auch klein gezoomt gelingt
+        double radius = Math.Max(0.25, 10 / _scale);
+        int n = Math.Max(1, (int)Math.Ceiling(Distance(_erasedAt, to) / _scale / radius));
+        for (int i = 1; i <= n; i++)
+        {
+            var p = _erasedAt + (to - _erasedAt) * (i / (double)n);
+            _editor!.EraseLines((p.X - _ox) / _scale, (p.Y - _oy) / _scale, radius);
+        }
+        _erasedAt = to;
+    }
+
+    private bool _quarter;
+
+    /// <summary>Kästchen, bei Viertelstichen das Viertel (in halben Kästchen).</summary>
+    private (int X, int Y) StrokeCell(Point p) => _quarter
+        ? ((int)Math.Floor((p.X - _ox) / _scale * 2), (int)Math.Floor((p.Y - _oy) / _scale * 2)) : CellAt(p);
+
+    /// <summary>Nächster Rasterpunkt in halben Kästchen, innerhalb des Musters.</summary>
+    private (int X, int Y) Snap(Point p)
+    {
+        int step = SnapToHalf ? 1 : 2;
+        int At(double v, int size) => Math.Clamp((int)Math.Round(v / _scale * 2 / step) * step, 0, size * 2);
+        return (At(p.X - _ox, _pattern!.Width), At(p.Y - _oy, _pattern.Height));
     }
 
     private (int X, int Y) CellAt(Point p) => ((int)Math.Floor((p.X - _ox) / _scale), (int)Math.Floor((p.Y - _oy) / _scale));
@@ -242,6 +312,7 @@ public sealed class PatternView : Control
             var changed = _editor.TakeDirty();
             _scene = changed == null || _paletteVersion != _editor.PaletteVersion
                 ? new PatternScene(_editor.Pattern, _mode, _highlight, _photo) : _scene.With(_editor.Pattern, changed);
+            if (_paletteVersion != _editor.PaletteVersion) _layer = null;
             _cellVersion = _editor.CellVersion; _paletteVersion = _editor.PaletteVersion;
         }
         if (_editor != null && _doneVersion != _editor.DoneVersion)
@@ -249,10 +320,15 @@ public sealed class PatternView : Control
             _doneVersion = _editor.DoneVersion;
             _done = _editor.Done > 0 ? PatternScene.DoneOverlay(_editor.Pattern) : null;
         }
-        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _meter, (float)_scale, (float)_ox, (float)_oy));
+        if (_editor != null && (_layer == null || _layerVersion != _editor.LayerVersion))
+        {
+            _layerVersion = _editor.LayerVersion;
+            _layer = new StitchLayer(_editor.Pattern, _mode, _highlight);
+        }
+        context.Custom(new DrawOperation(new Rect(Bounds.Size), _scene, _done, _layer, _line, _meter, (float)_scale, (float)_ox, (float)_oy));
     }
 
-    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
+    private sealed class DrawOperation(Rect bounds, PatternScene scene, SKImage? done, StitchLayer? layer, BackStitch? preview, FrameMeter meter, float scale, float ox, float oy) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public bool HitTest(Point p) => bounds.Contains(p);
@@ -263,7 +339,7 @@ public sealed class PatternView : Control
         {
             if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
             using var lease = feature.Lease();
-            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done);
+            scene.Draw(lease.SkCanvas, (float)bounds.Width, (float)bounds.Height, scale, ox, oy, done, layer, preview);
             meter.Frame();
         }
     }

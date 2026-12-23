@@ -6,7 +6,7 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 - **Avalonia** statt getrennter Oberflächen: Der Editor ist auf beiden Geräten gleich. Das Muster zeichnet Skia direkt. Zeigt sich am Tablet, dass das nicht flüssig läuft, bleibt der Kern und nur die Hülle wird ersetzt.
 - **DMC Mouliné**, einfarbige Garne. Effekt-, Metallic- und Verlaufsgarne sind für die automatische Umwandlung ungeeignet und fehlen.
 - Garnfarben selbst gemessen (`tools/ThreadColors`), damit keine fremde Farbtabelle übernommen werden muss.
-- Ganze Kreuzstiche liegen als Raster vor, **Teilstiche und Rückstiche** als Listen daneben. Modell und Dateiformat enthalten beides schon, Anzeige und Bearbeitung folgen.
+- Ganze Kreuzstiche liegen als Raster vor, **Teilstiche und Rückstiche** als Listen daneben. Teilstiche zählen als Stiche und lassen sich abhaken, Rückstiche noch nicht. Ein ganzer Stich und Teilstiche schließen sich im selben Kästchen aus; Teilstiche verdrängen einander nur auf demselben Fadenweg, damit Dreiviertelstiche gehen. Rückstiche rasten an Ecken oder auch an halben Kästchen ein.
 - Austausch PC ↔ Tablet über `.stichit`-Dateien (gzip + JSON).
 
 - **Werkzeuge statt Zeigerart:** „Hand“ (Standard) verschiebt, „Abhaken“, „Malen“ und „Radieren“ wirken beim Streichen, „Füllen“ und „Pipette“ beim Antippen, jeweils mit Stift, Finger oder Maus, damit auch Tablets ohne Stift funktionieren. Zwei Finger verschieben und zoomen immer. Solange der Stift aufliegt, zählen Finger nicht (Handballen).
@@ -14,7 +14,7 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 - Ein gemeinsames Rückgängig für Abhaken und Bearbeiten (`PatternEditor`). Übermalte Stiche verlieren den Haken, beim Ersetzen eines Garns bleibt er.
 - Wurde am Muster gearbeitet, ist die Umwandlung gesperrt; „Größe und Farben ändern“ erzeugt nach Rückfrage neu.
 - **Foto und Einstellungen** liegen in der `.stichit`-Datei (Version 3), höchstens 3000 Punkte lang und ohne Aufnahmedaten wie den Ort. Im Arbeitsstand ist das Foto eine eigene Datei, die nur bei einem neuen Foto geschrieben wird.
-- Der Arbeitsstand liegt laufend im Datenordner der App, in die eigene Datei kommt er erst mit „Speichern“. Dateien mit Fortschritt haben mindestens Version 2.
+- Der Arbeitsstand liegt laufend im Datenordner der App, in die eigene Datei kommt er erst mit „Speichern“. Dateien mit Fortschritt haben mindestens Version 2, mit Teil- oder Rückstichen Version 4.
 
 ## Umwandlung
 1. Verkleinern als Flächenmittel in linearem Licht, ein Wert je Stich.
@@ -29,6 +29,8 @@ Bilder in Stickmuster übersetzen, am Tablet ansehen, abhaken und bearbeiten. Zi
 | 2 | Zuschnitt, Helligkeit/Kontrast, Vorschau neben dem Original | offen |
 | 3 | Abhaken und Fortschritt | fertig (ganze Kreuzstiche) |
 | 4a | Bearbeiten: Malen, Radieren, Füllen, Pipette, Garn hinzufügen und ersetzen, Rückgängig | fertig |
-| 4b | Teil- und Rückstiche zeichnen, Auswahl kopieren und spiegeln | offen |
+| 4b | Teil- und Rückstiche zeichnen, radieren und anzeigen | fertig |
+| 4c | Rückstiche abhaken, Auswahl kopieren und spiegeln | offen |
 | 5 | PDF mit Symbolen und Garnliste samt Verbrauch, OXS | offen |
+| – | Design: eigener Durchgang, wenn die Funktionen stehen | offen |
 | 6 | Text, weitere Garnmarken, Garnvorrat | offen |

@@ -7,7 +7,8 @@
     <Border x:Name="Side" Grid.RowSpan="3" Width="310" Background="#1A1F28">
       <DockPanel x:Name="SidePanel" Margin="12">
         <StackPanel x:Name="SideTop" DockPanel.Dock="Top" Spacing="6">
-          <Grid ColumnDefinitions="*,6,*">
+          <!-- links bleibt Platz für ☰ -->
+          <Grid ColumnDefinitions="*,6,*" Margin="50,0,0,0">
             <Button x:Name="OpenImage" Content="Bild öffnen" Classes="accent" />
             <Button x:Name="OpenPattern" Grid.Column="2" Content="Muster öffnen" />
           </Grid>
@@ -56,17 +57,15 @@
       </DockPanel>
     </Border>
 
-    <WrapPanel Grid.Column="1" Margin="8,4">
-      <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,8,2">
-        <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" IsChecked="True" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-        <RadioButton x:Name="ToolMark" Content="Abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-        <RadioButton x:Name="ToolPaint" Content="Malen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-        <RadioButton x:Name="ToolErase" Content="Radieren" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-        <RadioButton x:Name="ToolFill" Content="Füllen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-        <RadioButton x:Name="ToolPick" Content="Pipette" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" />
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,8,2">
-        <Button x:Name="ToggleSide" Content="☰" Width="48" ToolTip.Tip="Seitenleiste" AutomationProperties.Name="Seitenleiste" />
+    <WrapPanel x:Name="Toolbar" Grid.Column="1" Margin="8,10,8,4">
+      <RadioButton x:Name="ToolHand" Content="Hand" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" IsChecked="True" />
+      <RadioButton x:Name="ToolMark" Content="Abhaken" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <RadioButton x:Name="ToolPaint" Content="Malen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <RadioButton x:Name="ToolLine" Content="Rückstich" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <RadioButton x:Name="ToolErase" Content="Radieren" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <RadioButton x:Name="ToolFill" Content="Füllen" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <RadioButton x:Name="ToolPick" Content="Pipette" GroupName="Tool" Classes="tool" Theme="{StaticResource {x:Type ToggleButton}}" Margin="0,2,3,2" />
+      <StackPanel Orientation="Horizontal" Spacing="3" Margin="5,2,8,2">
         <Button x:Name="Undo" Width="48" IsEnabled="False" ToolTip.Tip="Rückgängig" AutomationProperties.Name="Rückgängig">
           <PathIcon Width="20" Height="16" Data="M9,4 L3,10 L9,16 L9,12 C14,12 17,14 19,19 C19,12 15,8 9,8 Z" />
         </Button>
@@ -90,10 +89,31 @@
       <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" VerticalAlignment="Top" />
     </Panel>
 
-    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="10,6">
-      <TextBlock x:Name="Status" Classes="dim" />
-      <TextBlock x:Name="Speed" Grid.Column="1" Classes="dim" />
+    <!-- Feste Höhe, damit das Muster beim Wechsel des Werkzeugs nicht springt -->
+    <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Height="48" Margin="10,0">
+      <Panel VerticalAlignment="Center">
+        <ComboBox x:Name="ShapeBox" Width="190" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Stichart">
+          <ComboBoxItem Content="Ganzer Stich" />
+          <ComboBoxItem Content="Halber Stich /" />
+          <ComboBoxItem Content="Halber Stich \" />
+          <ComboBoxItem Content="Viertelstich" />
+        </ComboBox>
+        <ComboBox x:Name="EraseBox" Width="230" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Was radieren">
+          <ComboBoxItem Content="Kreuz- und Teilstiche" />
+          <ComboBoxItem Content="Rückstiche" />
+        </ComboBox>
+        <ComboBox x:Name="SnapBox" Width="230" MinHeight="42" Margin="0,0,12,0" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="Einrasten">
+          <ComboBoxItem Content="Nur an Ecken" />
+          <ComboBoxItem Content="Auch an halben Kästchen" />
+        </ComboBox>
+      </Panel>
+      <TextBlock x:Name="Status" Grid.Column="1" Classes="dim" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis" />
+      <TextBlock x:Name="Speed" Grid.Column="2" Classes="dim" VerticalAlignment="Center" Margin="10,0,0,0" />
     </Grid>
+
+    <!-- Immer an derselben Stelle ganz links, ob das Menü offen ist oder nicht -->
+    <Button x:Name="ToggleSide" Grid.ColumnSpan="2" Grid.RowSpan="3" Content="☰" Width="44" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
+            ToolTip.Tip="Menü auf- und zuklappen" AutomationProperties.Name="Menü" />
 
     <!-- Rückfrage, liegt über allem -->
     <Border x:Name="AskPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Background="#B0000000" IsVisible="False">

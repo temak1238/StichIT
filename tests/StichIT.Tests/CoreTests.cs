@@ -281,22 +281,33 @@ public class CoreTests
         string before = Cells(e);
         int Slot() { int s; do s = rnd.Next(e.Pattern.Colors.Count); while (e.Pattern.Colors[s].Hidden); return s; }
         for (int i = 0; i < 300; i++)
-            switch (rnd.Next(6))
+            switch (rnd.Next(9))
             {
                 case 0: e.AddThread(Dmc.Threads[rnd.Next(12)]); break;
                 case 1: e.ReplaceThread(Slot(), Dmc.Threads[rnd.Next(12)]); break;
                 case 2: e.Fill(rnd.Next(20), rnd.Next(20), Slot()); break;
-                default: e.Begin((StrokeKind)rnd.Next(3), rnd.Next(20), rnd.Next(20), Slot()); e.Extend(rnd.Next(20), rnd.Next(20)); e.End(); break;
+                case 3: e.AddLine(new BackStitch(rnd.Next(41), rnd.Next(41), rnd.Next(41), rnd.Next(41), Slot())); break;
+                case 4 when rnd.Next(4) == 0: e.Begin(StrokeKind.EraseLines, 0, 0); e.EraseLines(rnd.Next(20), rnd.Next(20), 1); e.End(); break;
+                default:
+                    e.Begin((StrokeKind)rnd.Next(3), rnd.Next(20), rnd.Next(20), Slot(), null, (StitchShape)rnd.Next(4)); e.Extend(rnd.Next(40), rnd.Next(40));
+                    if (rnd.Next(5) == 0) e.Cancel(); else e.End();
+                    break;
             }
         var fresh = new PatternEditor(e.Pattern);
         Assert.Equal((fresh.Done, fresh.Total), (e.Done, e.Total));
         Assert.Equal(fresh.TotalByColor, e.TotalByColor);
         Assert.Equal(fresh.DoneByColor, e.DoneByColor);
+        Assert.Equal(fresh.LinesByColor, e.LinesByColor);
+        Assert.NotEmpty(e.Pattern.PartStitches);
+        Assert.All(e.Pattern.PartStitches, s => Assert.Equal(Pattern.Empty, e.Pattern[s.X, s.Y]));
+        var (parts, lines) = (e.Pattern.PartStitches.ToHashSet(), e.Pattern.BackStitches.ToHashSet());
         string after = Cells(e);
         while (e.CanUndo) e.Undo();
         Assert.Equal((before, 0, 2), (Cells(e), e.Done, e.Pattern.Colors.Count));
+        Assert.Empty(e.Pattern.PartStitches); Assert.Empty(e.Pattern.BackStitches);
         while (e.CanRedo) e.Redo();
         Assert.Equal(after, Cells(e));
+        Assert.True(parts.SetEquals(e.Pattern.PartStitches)); Assert.True(lines.SetEquals(e.Pattern.BackStitches));
     }
 
     [Fact]
@@ -309,5 +320,64 @@ public class CoreTests
         var s = PatternFile.Load(mem).Source!;
         Assert.Equal([1, 2, 3], s.Photo);
         Assert.Equal((new ConvertOptions(120, 33, false), true), (s.Options, s.Edited));
+    }
+
+    private static string Parts(PatternEditor e, int x, int y) => string.Join(" ", e.PartsAt(x, y).Select(s => $"{s.Kind}{s.Color}{(s.Done ? "*" : "")}").Order());
+
+    [Fact]
+    public void Teilstiche_weichen_nur_auf_demselben_Fadenweg()
+    {
+        var e = Editor("00", 2);
+        void Paint(StitchShape shape, int x, int y, int color) { e.Begin(StrokeKind.Paint, x, y, color, null, shape); e.End(); }
+        Paint(StitchShape.HalfUp, 0, 0, 1);
+        Assert.Equal((".0", "HalfUp1", 2), (Cells(e), Parts(e, 0, 0), e.Total));
+        Paint(StitchShape.Quarter, 0, 0, 0);   // oben links: ergibt mit „/“ einen Dreiviertelstich
+        Assert.Equal("HalfUp1 QuarterTopLeft0", Parts(e, 0, 0));
+        Paint(StitchShape.Quarter, 1, 0, 0);   // oben rechts liegt auf „/“
+        Assert.Equal("QuarterTopLeft0 QuarterTopRight0", Parts(e, 0, 0));
+        Paint(StitchShape.HalfDown, 0, 0, 1);
+        Assert.Equal("HalfDown1 QuarterTopRight0", Parts(e, 0, 0));
+        Paint(StitchShape.Full, 0, 0, 1);
+        Assert.Equal(("10", "", 2), (Cells(e), Parts(e, 0, 0), e.Total));
+        for (int i = 0; i < 5; i++) e.Undo();
+        Assert.Equal(("00", 0), (Cells(e), e.Pattern.PartStitches.Count));
+    }
+
+    [Fact]
+    public void Teilstiche_abhaken_radieren_und_Garn_ersetzen()
+    {
+        var e = Editor("0.", 2);
+        e.Begin(StrokeKind.Paint, 1, 0, 1, null, StitchShape.HalfUp); e.End();
+        e.Begin(StrokeKind.Paint, 2, 0, 0, null, StitchShape.Quarter); e.End();
+        e.Begin(StrokeKind.Mark, 0, 0, 1); e.Extend(1, 0); e.End();
+        Assert.Equal(("HalfUp1* QuarterTopLeft0", 1, 3), (Parts(e, 1, 0), e.Done, e.Total));
+        e.Begin(StrokeKind.Mark, 0, 0); e.Extend(1, 0); e.End();
+        Assert.Equal((3, 3), (e.Done, e.Total));
+        e.AddLine(new BackStitch(0, 0, 2, 2, 1));
+        Assert.Equal(0, e.ReplaceThread(1, Dmc.Find("310")!));
+        Assert.Equal(("HalfUp0* QuarterTopLeft0*", 3), (Parts(e, 1, 0), e.Done));
+        Assert.Equal(0, Assert.Single(e.Pattern.BackStitches).Color);
+        e.ClearDone();
+        Assert.Equal(0, e.Done);
+        e.Begin(StrokeKind.Erase, 1, 0); e.End();
+        Assert.Equal(("", 1, 1), (Parts(e, 1, 0), e.Total, e.Pattern.BackStitches.Count));
+    }
+
+    [Fact]
+    public void Rückstiche_doppeln_sich_nicht_und_lassen_sich_gezielt_radieren()
+    {
+        var e = Editor("0000", 2);
+        Assert.True(e.AddLine(new BackStitch(0, 0, 4, 0, 0)));
+        Assert.False(e.AddLine(new BackStitch(4, 0, 0, 0, 0)));   // derselbe Weg andersherum
+        Assert.True(e.AddLine(new BackStitch(4, 0, 0, 0, 1)));    // andere Farbe ersetzt
+        Assert.Equal(1, Assert.Single(e.Pattern.BackStitches).Color);
+        Assert.False(e.AddLine(new BackStitch(1, 1, 1, 1, 0)));
+        Assert.False(e.AddLine(new BackStitch(0, 0, 5, 0, 0)));
+        Assert.True(e.AddLine(new BackStitch(0, 4, 4, 4, 0)));
+        e.Begin(StrokeKind.EraseLines, 0, 0); e.EraseLines(1, 0.1, 0.25); Assert.Equal(1, e.End());
+        Assert.Equal(4, Assert.Single(e.Pattern.BackStitches).Y1);
+        Assert.Equal((4, 4), (e.Total, e.TotalByColor[0]));
+        e.Undo();
+        Assert.Equal(2, e.Pattern.BackStitches.Count);
     }
 }

@@ -382,6 +382,78 @@ public class ViewTests(ITestOutputHelper log)
     });
 
     [Fact]
+    public Task Teil_und_Rückstiche_zeichnen_und_Menüknopf_bleibt_links() => Run(async () =>
+    {
+        var main = new MainView();
+        var win = new Window { Width = 1280, Height = 800, Content = main };
+        win.Show();
+        await main.OpenAsync(new MemoryStream(TestImage()), "blume.png");
+        var view = main.FindControl<PatternView>("View")!;
+        var ed = main.Editor!;
+        var p = main.Current!;
+        T Get<T>(string name) where T : Control => main.FindControl<T>(name)!;
+        for (int i = 0; i < 13; i++) win.MouseWheel(new Point(790, 420), new Vector(0, 1));
+        void Drag(double x1, double y1, double x2, double y2)
+        {
+            win.MouseDown(new Point(x1, y1), MouseButton.Left); win.MouseMove(new Point((x1 + x2) / 2, (y1 + y2) / 2));
+            win.MouseMove(new Point(x2, y2)); win.MouseUp(new Point(x2, y2), MouseButton.Left);
+        }
+
+        Get<RadioButton>("ToolPaint").IsChecked = true;
+        Assert.True(Get<ComboBox>("ShapeBox").IsVisible);
+        var pale = ed.AddThread(Dmc.Find("444")!); var red = ed.AddThread(Dmc.Find("666")!);
+        void Choose(int slot) => Get<ListBox>("ColorList").SelectedItem = Get<ListBox>("ColorList").Items.OfType<ColorRow>().First(r => r.Slot == slot);
+        Choose(pale);
+        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfUp; Drag(500, 250, 800, 250);
+        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.HalfDown; Drag(500, 320, 800, 320);
+        Choose(red);
+        Get<ComboBox>("ShapeBox").SelectedIndex = (int)StitchShape.Quarter; Drag(500, 243, 800, 243); Drag(500, 390, 800, 390);
+        Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfUp && s.Color == pale);
+        Assert.Contains(p.PartStitches, s => s.Kind == PartKind.HalfDown);
+        Assert.Contains(p.PartStitches, s => s.Kind is >= PartKind.QuarterTopLeft && s.Color == red);
+
+        Get<RadioButton>("ToolLine").IsChecked = true;
+        Assert.True(Get<ComboBox>("SnapBox").IsVisible && !Get<ComboBox>("ShapeBox").IsVisible);
+        Drag(500, 480, 800, 480); Drag(800, 480, 900, 640); Drag(900, 640, 500, 480);
+        Assert.Equal(3, p.BackStitches.Count);
+        Assert.All(p.BackStitches, l => Assert.Equal(0, l.X1 % 2 + l.Y1 % 2 + l.X2 % 2 + l.Y2 % 2));
+        Assert.Equal(3, p.BackStitches.SelectMany(l => new[] { (l.X1, l.Y1), (l.X2, l.Y2) }).Distinct().Count());   // Dreieck schließt sich
+        win.MouseDown(new Point(1000, 300), MouseButton.Left); win.MouseMove(new Point(1100, 560));
+        Assert.Equal(3, p.BackStitches.Count);
+        Shot(win, "13-teil-und-rückstiche");
+        win.MouseUp(new Point(1100, 560), MouseButton.Left);
+
+        Get<ComboBox>("ModeBox").SelectedIndex = 1;
+        Shot(win, "14-nur-symbole");
+        Get<ComboBox>("ModeBox").SelectedIndex = 2;
+
+        // Rückstiche radieren lässt die Stiche darunter stehen
+        Get<RadioButton>("ToolErase").IsChecked = true;
+        Get<ComboBox>("EraseBox").SelectedIndex = 1;
+        int total = ed.Total;
+        Drag(1050, 300, 1050, 560);
+        Assert.Equal((3, total), (p.BackStitches.Count, ed.Total));
+
+        // ☰ bleibt an derselben Stelle ganz links, und nichts liegt darunter
+        var menu = Get<Button>("ToggleSide");
+        Rect Area(Control c) => new(c.TranslatePoint(default, main)!.Value, c.Bounds.Size);
+        win.CaptureRenderedFrame();
+        var open = Area(menu);
+        Assert.InRange(open.X, 0, 20);
+        Assert.False(open.Intersects(Area(Get<Button>("OpenImage"))));
+        menu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        win.CaptureRenderedFrame();
+        Assert.False(Get<Border>("Side").IsVisible);
+        Assert.Equal(open, Area(menu));
+        Assert.False(open.Intersects(Area(Get<RadioButton>("ToolHand"))));
+        Shot(win, "15-menü-zu");
+        win.Width = 800; win.Height = 1280;
+        menu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Shot(win, "16-hochkant-offen");
+        win.Close();
+    });
+
+    [Fact]
     public async Task Arbeitsstand_der_Version_0_2_0_lässt_sich_noch_öffnen()
     {
         var dir = Directory.CreateTempSubdirectory("stichit-test").FullName;

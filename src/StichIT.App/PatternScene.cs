@@ -104,7 +104,7 @@ public sealed class PatternScene
     }
 
     /// <param name="scale">Kästchenbreite in Einheiten der Ansicht.</param>
-    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy, SKImage? done = null)
+    public void Draw(SKCanvas canvas, float width, float height, float scale, float ox, float oy, SKImage? done = null, StitchLayer? layer = null, BackStitch? preview = null)
     {
         using var paint = new SKPaint();
         paint.Color = new SKColor(0x16, 0x1A, 0x21);
@@ -132,7 +132,9 @@ public sealed class PatternScene
             canvas.RestoreToCount(saved);
         }
         if (done != null) canvas.DrawImage(done, area, Sharp, paint);
+        layer?.DrawParts(canvas, width, height, scale, ox, oy);
         DrawGrid(canvas, paint, area, scale, ox, oy, x0, x1, y0, y1);
+        layer?.DrawLines(canvas, width, height, scale, ox, oy, preview);
         DrawRulers(canvas, paint, width, height, scale, ox, oy, x0, x1, y0, y1);
     }
 
